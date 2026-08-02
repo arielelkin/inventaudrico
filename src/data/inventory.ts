@@ -3,7 +3,7 @@ import type { Tile } from '../types'
 // Transcribed from “Inventario hidráulicos.xlsx”. Only `good` is usable stock.
 export const inventory: Tile[] = [
   { id: 'tile-001', name: 'Robert', good: 2, bad: 13, restore: 0, boxes: ['TAU021'], photo: 'Robert.jpg' },
-  { id: 'tile-002', name: 'José', good: 5, bad: 9, restore: 0, boxes: ['TAU022'], photo: 'José.jpg' },
+  { id: 'tile-002', name: 'José', good: 5, bad: 9, restore: 0, boxes: ['TAU022'], photo: 'Jose.jpg' },
   { id: 'tile-003', name: 'Alfred', good: 27, bad: 7, restore: 0, boxes: ['TAU001', 'TAU002'], photo: 'Alfred.jpg' },
   { id: 'tile-004', name: 'Miguel', good: 14, bad: 4, restore: 3, boxes: ['TAU003'], photo: 'Miguel.jpg' },
   { id: 'tile-005', name: 'Louisiane', good: 126, bad: 45, restore: 0, boxes: ['TAU039', 'TAU038', 'TAU035'], photo: 'Louisiane.jpg' },
@@ -13,8 +13,8 @@ export const inventory: Tile[] = [
   { id: 'tile-009', name: 'Casimir', good: 2, bad: 6, restore: 0, boxes: ['TAU032'], photo: 'Casimir.jpg' },
   { id: 'tile-010', name: 'Escalier', good: 21, bad: 22, restore: 0, boxes: ['TAU026', 'TAU027'], photo: 'Escalier.jpg' },
   { id: 'tile-011', name: 'Luis', good: 2, bad: 1, restore: 0, boxes: ['TAU043'], photo: 'Luis.jpg' },
-  { id: 'tile-012', name: 'Parallèlogramme', good: 7, bad: 2, restore: 0, boxes: ['TAU033'], photo: 'Parallèlogramme.jpg' },
-  { id: 'tile-013', name: 'Gisèle', good: 18, bad: 2, restore: 0, boxes: ['TAU009', 'TAU03'], photo: 'Gisèle.jpg' },
+  { id: 'tile-012', name: 'Parallèlogramme', good: 7, bad: 2, restore: 0, boxes: ['TAU033'], photo: 'Parallelogramme.jpg' },
+  { id: 'tile-013', name: 'Gisèle', good: 18, bad: 2, restore: 0, boxes: ['TAU009', 'TAU03'], photo: 'Gisele.jpg' },
   { id: 'tile-014', name: 'Fibus', good: 1, bad: 12, restore: 0, boxes: ['TAU021'], photo: 'Fibus.jpg' },
   { id: 'tile-015', name: 'Feuille', good: 7, bad: 7, restore: 0, boxes: ['TAU032'], photo: 'Feuille.jpg' },
   { id: 'tile-016', name: 'Aurus', good: 11, bad: 7, restore: 0, boxes: ['TAU023'], photo: 'Aurus.jpg' },
@@ -25,7 +25,7 @@ export const inventory: Tile[] = [
   { id: 'tile-021', name: 'Posseidon', good: 40, bad: 10, restore: 2, boxes: ['TAU002', 'TAU025', 'TAU030'], photo: 'Posseidon.jpg' },
   { id: 'tile-022', name: 'David', good: 5, bad: 3, restore: 0, boxes: ['TAU028'], photo: 'David.jpg' },
   { id: 'tile-023', name: 'Lagon', good: 1, bad: 0, restore: 0, boxes: ['TAU023'], photo: 'Lagon.jpg' },
-  { id: 'tile-024', name: 'Raphaël', good: 0, bad: 2, restore: 0, boxes: ['TAU002'], photo: 'Raphaël.jpg' },
+  { id: 'tile-024', name: 'Raphaël', good: 0, bad: 2, restore: 0, boxes: ['TAU002'], photo: 'Raphael.jpg' },
   { id: 'tile-025', name: 'Novia', good: 0, bad: 1, restore: 0, boxes: ['TAU036'], photo: 'Novia.jpg' },
   { id: 'tile-026', name: 'Tetris', good: 0, bad: 1, restore: 0, boxes: ['TAU033'], photo: 'Tetris.jpg' },
   { id: 'tile-027', name: 'Astérix', good: 0, bad: 1, restore: 0, boxes: ['TAU021'], photo: 'Asterix.jpg' },
@@ -51,7 +51,7 @@ export const inventory: Tile[] = [
   { id: 'tile-047', name: 'Mickael', good: 2, bad: 0, restore: 0, boxes: ['TAU002'], photo: 'Mickael.jpg' },
   { id: 'tile-048', name: 'Mickaelo', good: 0, bad: 1, restore: 0, boxes: ['TAU002'], photo: 'Mickaelo.jpg' },
   { id: 'tile-049', name: 'Farel', good: 1, bad: 13, restore: 0, boxes: ['TAU031'], photo: 'Farel.jpg' },
-  { id: 'tile-050', name: 'Phèdre', good: 4, bad: 2, restore: 0, boxes: ['TAU023'], photo: 'Phèdre.jpg' },
+  { id: 'tile-050', name: 'Phèdre', good: 4, bad: 2, restore: 0, boxes: ['TAU023'], photo: 'Phedre.jpg' },
   { id: 'tile-051', name: 'Verde', good: 1, bad: 2, restore: 0, boxes: ['TAU043'], photo: 'Verde.jpg' },
   { id: 'tile-052', name: 'Tirène', good: 8, bad: 4, restore: 0, boxes: ['TAU033'], photo: 'Tirene.jpg' },
   { id: 'tile-053', name: 'Laure', good: 2, bad: 1, restore: 0, boxes: ['TAU044'], photo: 'Laure.jpg' },
@@ -68,11 +68,11 @@ export const inventory: Tile[] = [
   { id: 'tile-064', name: 'Sade', good: 3, bad: 0, restore: 0, boxes: ['TAU0033'], photo: 'Sade.jpg' },
   { id: 'tile-065', name: 'Médian', good: 0, bad: 1, restore: 0, boxes: ['TAU036'], photo: 'Median.jpg' },
   { id: 'tile-066', name: 'Blaster', good: 1, bad: 0, restore: 0, boxes: ['TAU044'], photo: 'Blaster.jpg' },
-  { id: 'tile-067', name: 'Thésée', good: 2, bad: 2, restore: 0, boxes: ['TAU023'], photo: 'Thésee.jpg' },
-  { id: 'tile-068', name: 'Clémence', good: 0, bad: 7, restore: 0, boxes: ['TAU021'], photo: 'Clémence.jpg' },
+  { id: 'tile-067', name: 'Thésée', good: 2, bad: 2, restore: 0, boxes: ['TAU023'], photo: 'Thesee.jpg' },
+  { id: 'tile-068', name: 'Clémence', good: 0, bad: 7, restore: 0, boxes: ['TAU021'], photo: 'Clemence.jpg' },
   { id: 'tile-069', name: 'Invider-3', good: 1, bad: 1, restore: 0, boxes: ['TAU004'], photo: 'Invider-3.jpg' },
   { id: 'tile-070', name: 'Invider-4', good: 1, bad: 0, restore: 0, boxes: ['TAU004'], photo: 'Invider-4.jpg' },
-  { id: 'tile-071', name: 'Frise-Daphné', good: 0, bad: 2, restore: 0, boxes: ['TAU036'], photo: 'Frise-Daphné.jpg' },
+  { id: 'tile-071', name: 'Frise-Daphné', good: 0, bad: 2, restore: 0, boxes: ['TAU036'], photo: 'Frise-Daphne.jpg' },
   { id: 'tile-072', name: 'Invider-5', good: 0, bad: 1, restore: 0, boxes: ['TAU004'], photo: 'Invider-5.jpg' },
   { id: 'tile-073', name: 'Snake', good: 2, bad: 6, restore: 0, boxes: ['TAU026'], photo: 'Snake.jpg' },
   { id: 'tile-074', name: 'Blured', good: 60, bad: 18, restore: 0, boxes: ['TAU041', 'TAU042'], photo: 'Blured.jpg' },
@@ -92,7 +92,7 @@ export const inventory: Tile[] = [
   { id: 'tile-088', name: 'Mario', good: 2, bad: 0, restore: 0, boxes: ['TAU004'], photo: 'Mario.jpg' },
   { id: 'tile-089', name: 'Sirius', good: 0, bad: 3, restore: 0, boxes: ['TAU036'], photo: null },
   { id: 'tile-090', name: 'Invider-15', good: 0, bad: 1, restore: 0, boxes: ['TAU004'], photo: 'Invider-15.jpg' },
-  { id: 'tile-091', name: 'Hélène', good: 0, bad: 2, restore: 0, boxes: ['TAU036'], photo: 'Helène.jpg' },
+  { id: 'tile-091', name: 'Hélène', good: 0, bad: 2, restore: 0, boxes: ['TAU036'], photo: 'Helene.jpg' },
   { id: 'tile-092', name: 'Joh', good: 1, bad: 0, restore: 0, boxes: ['TAU033'], photo: 'Joh.jpg' },
   { id: 'tile-093', name: 'Isis', good: 0, bad: 1, restore: 0, boxes: ['TAU023'], photo: 'Isis.jpg' },
   { id: 'tile-094', name: 'Vaso', good: 1, bad: 0, restore: 0, boxes: ['TAU028'], photo: 'Vaso.jpg' },
@@ -101,7 +101,7 @@ export const inventory: Tile[] = [
   { id: 'tile-097', name: 'Invider-17', good: 1, bad: 0, restore: 0, boxes: ['TAU004'], photo: 'Invider-17.jpg' },
   { id: 'tile-098', name: 'Damier-rouge', good: 1, bad: 0, restore: 0, boxes: ['TAU043'], photo: 'damier-rouge.jpg' },
   { id: 'tile-099', name: 'Lorna', good: 1, bad: 0, restore: 0, boxes: ['TAU003'], photo: 'Lorna.jpg' },
-  { id: 'tile-100', name: 'Daphné', good: 0, bad: 1, restore: 0, boxes: ['TAU036'], photo: 'Daphné.jpg' },
+  { id: 'tile-100', name: 'Daphné', good: 0, bad: 1, restore: 0, boxes: ['TAU036'], photo: 'Daphne.jpg' },
 ]
 
 export const tileById = new Map(inventory.map((tile) => [tile.id, tile]))
@@ -116,5 +116,5 @@ export const totals = inventory.reduce(
 )
 
 export function tileImage(tile: Tile): string | null {
-  return tile.photo ? `/tiles/${encodeURIComponent(tile.photo)}` : null
+  return tile.photo ? `/tiles/${encodeURIComponent(tile.photo.normalize('NFC'))}` : null
 }
