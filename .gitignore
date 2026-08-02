@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+
+# Production builds and test output
+dist/
+dist-ssr/
+coverage/
+
+# Local environment files (keep shareable examples)
+.env
+.env.*
+!.env.example
+
+# Local source photos (the app uses public/tiles/)
+/Photos/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Tool caches and generated metadata
+.vite/
+*.tsbuildinfo
+vite.config.*.timestamp-*
+
+# Editors
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Operating-system metadata
+.DS_Store
+Thumbs.db
