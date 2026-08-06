@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { inventory, tileById, tileImage, totals } from './data/inventory'
-import { analyseInventory, createSmartArrangement } from './smart'
+import { analyseInventory, createRandomArrangement, createSmartArrangement } from './smart'
+import type { ColourDirection } from './smart'
 import type { Cell, ImageFeatures, Tile } from './types'
 
 type Locale = 'en' | 'fr' | 'es'
@@ -28,6 +29,12 @@ const messages = {
     rotate: 'Rotate 90°', remove: 'Remove', language: 'Language', gridFull: 'There is no empty space in the mosaic.',
     filterColor: 'Filter by dominant colour', colorAll: 'All colours', colorRed: 'Red', colorOrange: 'Orange',
     colorYellow: 'Yellow', colorGreen: 'Green', colorBlue: 'Blue', colorPurple: 'Purple', colorNeutral: 'Neutral',
+    colourDirection: 'Colour direction', dominant: 'Dominant', secondary: 'Secondary', dominantShare: 'Dominant share',
+    chooseDominant: 'Choose dominant colour', chooseSecondary: 'Choose secondary colour',
+    applyColourDirection: 'Apply colour direction when generating',
+    diversity: 'Diversity', diversityValue: '{value}% · {count} distinct designs',
+    applyDiversity: 'Apply diversity when generating', showMetadata: 'Details', compositionTiles: 'In composition', noCompositionTiles: 'No tiles placed yet.',
+    tileName: 'Tile', quantity: 'Count', boxes: 'Boxes',
   },
   fr: {
     brandEyebrow: 'Inventaire de carreaux hydrauliques', brandTitle: 'Atelier de mosaïques', collectionTotals: 'Totaux de la collection',
@@ -49,6 +56,12 @@ const messages = {
     rotate: 'Tourner de 90°', remove: 'Retirer', language: 'Langue', gridFull: "Il n’y a aucune case vide dans la mosaïque.",
     filterColor: 'Filtrer par couleur dominante', colorAll: 'Toutes les couleurs', colorRed: 'Rouge', colorOrange: 'Orange',
     colorYellow: 'Jaune', colorGreen: 'Vert', colorBlue: 'Bleu', colorPurple: 'Violet', colorNeutral: 'Neutre',
+    colourDirection: 'Direction chromatique', dominant: 'Dominante', secondary: 'Secondaire', dominantShare: 'Part dominante',
+    chooseDominant: 'Choisir la couleur dominante', chooseSecondary: 'Choisir la couleur secondaire',
+    applyColourDirection: 'Appliquer la direction chromatique à la génération',
+    diversity: 'Diversité', diversityValue: '{value} % · {count} motifs distincts',
+    applyDiversity: 'Appliquer la diversité à la génération', showMetadata: 'Détails', compositionTiles: 'Dans la composition', noCompositionTiles: 'Aucun carreau placé.',
+    tileName: 'Carreau', quantity: 'Qté', boxes: 'Caisses',
   },
   es: {
     brandEyebrow: 'Inventario hidráulico', brandTitle: 'Taller de mosaicos', collectionTotals: 'Totales de la colección',
@@ -70,6 +83,12 @@ const messages = {
     rotate: 'Girar 90°', remove: 'Quitar', language: 'Idioma', gridFull: 'No hay ningún hueco vacío en el mosaico.',
     filterColor: 'Filtrar por color dominante', colorAll: 'Todos los colores', colorRed: 'Rojo', colorOrange: 'Naranja',
     colorYellow: 'Amarillo', colorGreen: 'Verde', colorBlue: 'Azul', colorPurple: 'Morado', colorNeutral: 'Neutro',
+    colourDirection: 'Dirección de color', dominant: 'Dominante', secondary: 'Secundario', dominantShare: 'Proporción dominante',
+    chooseDominant: 'Elegir color dominante', chooseSecondary: 'Elegir color secundario',
+    applyColourDirection: 'Aplicar la dirección de color al generar',
+    diversity: 'Diversidad', diversityValue: '{value}% · {count} diseños distintos',
+    applyDiversity: 'Aplicar diversidad al generar', showMetadata: 'Detalles', compositionTiles: 'En la composición', noCompositionTiles: 'Aún no hay piezas colocadas.',
+    tileName: 'Pieza', quantity: 'Cant.', boxes: 'Cajas',
   },
 } as const
 
@@ -123,6 +142,14 @@ const cells = ref<Cell[]>(saved.cells)
 const search = ref('')
 const stockFilter = ref<'available' | 'all' | 'unavailable'>('available')
 const colorFilter = ref<ColorFilter>('all')
+type PaletteColor = Exclude<ColorFilter, 'all'>
+const dominantPaletteColor = ref<PaletteColor>('green')
+const secondaryPaletteColor = ref<PaletteColor>('neutral')
+const dominance = ref(60)
+const applyColourDirection = ref(false)
+const diversity = ref(60)
+const applyDiversity = ref(true)
+const showTileMetadata = ref(false)
 const selectedTileId = ref<string | null>(inventory.find((tile) => tile.good > 0)?.id ?? null)
 const brushTileId = ref<string | null>(null)
 const selectedCell = ref<number | null>(null)
@@ -147,6 +174,10 @@ const usedCounts = computed(() => {
   return counts
 })
 const placed = computed(() => cells.value.filter((cell) => cell.tileId).length)
+const compositionTiles = computed(() => inventory.flatMap((tile) => {
+  const count = usedCounts.value.get(tile.id) ?? 0
+  return count ? [{ tile, count }] : []
+}))
 const numberFormatter = computed(() => new Intl.NumberFormat(locale.value, { minimumFractionDigits: 1, maximumFractionDigits: 2 }))
 const footprint = computed(() => `${numberFormatter.value.format(columns.value * 0.2)} × ${numberFormatter.value.format(rows.value * 0.2)} m`)
 const area = computed(() => numberFormatter.value.format(rows.value * columns.value * 0.04))
@@ -161,6 +192,31 @@ const colorFilters: Array<{ value: ColorFilter; label: MessageKey; swatch: strin
   { value: 'purple', label: 'colorPurple', swatch: '#765c78' },
   { value: 'neutral', label: 'colorNeutral', swatch: '#a59b8c' },
 ]
+const paletteSwatches = computed(() => colorFilters.filter((option): option is { value: PaletteColor; label: MessageKey; swatch: string } => option.value !== 'all'))
+const colourDirection = computed<ColourDirection>(() => ({
+  dominantTileIds: new Set(inventory.filter((tile) => dominantColor(features.value[tile.id]) === dominantPaletteColor.value).map((tile) => tile.id)),
+  secondaryTileIds: new Set(inventory.filter((tile) => dominantColor(features.value[tile.id]) === secondaryPaletteColor.value).map((tile) => tile.id)),
+  dominance: dominance.value,
+}))
+const diversityTarget = computed(() => Math.min(
+  rows.value * columns.value,
+  inventory.filter((tile) => tile.good > 0).length,
+  Math.max(1, Math.round(rows.value * columns.value * diversity.value / 100)),
+))
+
+function selectPaletteColor(role: 'dominant' | 'secondary', color: PaletteColor) {
+  if (role === 'dominant') {
+    if (color === secondaryPaletteColor.value) secondaryPaletteColor.value = dominantPaletteColor.value
+    dominantPaletteColor.value = color
+  } else {
+    if (color === dominantPaletteColor.value) dominantPaletteColor.value = secondaryPaletteColor.value
+    secondaryPaletteColor.value = color
+  }
+}
+
+function paletteLabel(color: PaletteColor) {
+  return t(colorFilters.find((option) => option.value === color)?.label ?? 'colorNeutral')
+}
 
 function dominantColor(feature: ImageFeatures | undefined): ColorFilter | null {
   if (!feature) return null
@@ -222,6 +278,8 @@ watch([rows, columns], ([newRows, newColumns]) => {
   resizeGrid(safeRows, safeColumns)
 })
 watch([rows, columns, cells], () => localStorage.setItem(STORAGE_KEY, JSON.stringify({ rows: rows.value, columns: columns.value, cells: cells.value })), { deep: true })
+watch(applyColourDirection, (enabled) => { if (enabled) applyDiversity.value = false })
+watch(applyDiversity, (enabled) => { if (enabled) applyColourDirection.value = false })
 
 function selectInventory(tile: Tile, activateBrush = true) {
   selectedTileId.value = tile.id
@@ -277,8 +335,9 @@ function dropOnCell(index: number) {
   else {
     const sourceIndex = dragSource.value.index
     if (sourceIndex !== index) {
-      const target = cells.value[index]
-      cells.value[index] = cells.value[sourceIndex]
+      const source = { ...cells.value[sourceIndex] }
+      const target = { ...cells.value[index] }
+      cells.value[index] = source
       cells.value[sourceIndex] = target
       selectedCell.value = index
     }
@@ -305,15 +364,12 @@ function rotateCell(index: number) {
 
 function clearMosaic() { cells.value = Array.from({ length: rows.value * columns.value }, emptyCell); selectedCell.value = null; setNotice('cleared') }
 
-function randomArrangement() {
-  const pool: string[] = []
-  for (const tile of inventory) for (let count = 0; count < tile.good; count += 1) pool.push(tile.id)
-  for (let index = pool.length - 1; index > 0; index -= 1) {
-    const target = Math.floor(Math.random() * (index + 1)); [pool[index], pool[target]] = [pool[target], pool[index]]
-  }
-  cells.value = Array.from({ length: rows.value * columns.value }, (_, index) => ({ tileId: pool[index] ?? null, rotation: Math.floor(Math.random() * 4) * 90 }))
+async function randomArrangement() {
+  if (applyColourDirection.value) features.value = await ensureFeatures()
+  cells.value = createRandomArrangement(inventory, rows.value, columns.value, applyColourDirection.value ? colourDirection.value : undefined, applyDiversity.value ? diversity.value : 100)
   brushTileId.value = null
-  setNotice(pool.length < cells.value.length ? 'randomShortage' : 'randomDone', pool.length < cells.value.length ? { count: pool.length } : undefined)
+  const stock = inventory.reduce((total, tile) => total + tile.good, 0)
+  setNotice(stock < cells.value.length ? 'randomShortage' : 'randomDone', stock < cells.value.length ? { count: stock } : undefined)
 }
 
 async function smartArrangement() {
@@ -322,7 +378,7 @@ async function smartArrangement() {
   try {
     features.value = await ensureFeatures()
     smartVariation.value += 1
-    cells.value = createSmartArrangement(inventory, features.value, rows.value, columns.value, smartVariation.value)
+    cells.value = createSmartArrangement(inventory, features.value, rows.value, columns.value, smartVariation.value, applyColourDirection.value ? colourDirection.value : undefined, applyDiversity.value ? diversity.value : 100)
     brushTileId.value = null; setNotice('smartDone')
   } catch { setNotice('smartFailed') }
   finally { isAnalysing.value = false }
@@ -364,8 +420,7 @@ onMounted(() => {
     </header>
 
     <main class="workspace">
-      <aside class="inventory-panel" @dragover.prevent @drop="dropToInventory">
-        <section class="composition-panel">
+      <aside class="composition-panel">
           <div class="composition-title">
             <p class="section-kicker">{{ t('workspace') }}</p><h2>{{ t('composition') }}</h2>
             <p class="physical-size">{{ footprint }} {{ t('footprint') }} · {{ area }} m²<br>{{ t('tileSize') }} · {{ placed }}/{{ rows * columns }} {{ t('placed') }}</p>
@@ -384,11 +439,41 @@ onMounted(() => {
             </button>
             <button class="action-button clear" :disabled="placed === 0" @click="clearMosaic">{{ t('clear') }}</button>
           </div>
+          <label class="diversity-control"><span>{{ t('diversity') }}</span><input v-model.number="diversity" type="range" min="10" max="100" step="5" /><output>{{ t('diversityValue', { value: diversity, count: diversityTarget }) }}</output></label>
+          <label class="apply-diversity"><input v-model="applyDiversity" type="checkbox" /><span>{{ t('applyDiversity') }}</span></label>
+          <section class="colour-direction" :aria-label="t('colourDirection')">
+            <div class="colour-direction-heading"><h3>{{ t('colourDirection') }}</h3><output>{{ paletteLabel(dominantPaletteColor) }} {{ dominance }}% · {{ paletteLabel(secondaryPaletteColor) }} {{ 100 - dominance }}%</output></div>
+            <div class="palette-roles">
+              <div class="palette-role">
+                <span>{{ t('dominant') }}</span>
+                <div class="palette-swatches" role="radiogroup" :aria-label="t('chooseDominant')">
+                  <button v-for="option in paletteSwatches" :key="`dominant-${option.value}`" class="palette-swatch" :class="{ selected: dominantPaletteColor === option.value }" type="button" role="radio" :aria-checked="dominantPaletteColor === option.value" :title="t(option.label)" @click="selectPaletteColor('dominant', option.value)"><i :style="{ background: option.swatch }"></i><span class="sr-only">{{ t(option.label) }}</span></button>
+                </div>
+              </div>
+              <div class="palette-role">
+                <span>{{ t('secondary') }}</span>
+                <div class="palette-swatches" role="radiogroup" :aria-label="t('chooseSecondary')">
+                  <button v-for="option in paletteSwatches" :key="`secondary-${option.value}`" class="palette-swatch" :class="{ selected: secondaryPaletteColor === option.value }" type="button" role="radio" :aria-checked="secondaryPaletteColor === option.value" :title="t(option.label)" @click="selectPaletteColor('secondary', option.value)"><i :style="{ background: option.swatch }"></i><span class="sr-only">{{ t(option.label) }}</span></button>
+                </div>
+              </div>
+            </div>
+            <label class="dominance-control"><span>{{ t('dominantShare') }}</span><input v-model.number="dominance" type="range" min="20" max="80" step="5" /></label>
+            <label class="apply-colour-direction"><input v-model="applyColourDirection" type="checkbox" /><span>{{ t('applyColourDirection') }}</span></label>
+          </section>
           <p class="sr-only" aria-live="polite">{{ noticeText }}</p>
-        </section>
+          <section class="composition-summary" :aria-label="t('compositionTiles')">
+            <h3>{{ t('compositionTiles') }}</h3>
+            <table v-if="compositionTiles.length">
+              <thead><tr><th>{{ t('tileName') }}</th><th>{{ t('quantity') }}</th><th>{{ t('boxes') }}</th></tr></thead>
+              <tbody><tr v-for="entry in compositionTiles" :key="entry.tile.id"><td>{{ entry.tile.name }}</td><td>{{ entry.count }}</td><td>{{ entry.tile.boxes.join(' · ') || t('noBox') }}</td></tr></tbody>
+            </table>
+            <p v-else>{{ t('noCompositionTiles') }}</p>
+          </section>
+      </aside>
 
+      <aside class="inventory-panel" @dragover.prevent @drop="dropToInventory">
         <section class="inventory-section">
-          <div class="panel-heading"><h2>{{ t('inventory') }}</h2><span class="result-count">{{ filteredInventory.length }}</span></div>
+          <div class="panel-heading"><h2>{{ t('inventory') }}</h2><div class="inventory-heading-actions"><label class="metadata-toggle"><input v-model="showTileMetadata" type="checkbox" /><span>{{ t('showMetadata') }}</span></label><span class="result-count">{{ filteredInventory.length }}</span></div></div>
           <label class="search-field"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input v-model="search" type="search" :placeholder="t('searchPlaceholder')" /></label>
           <div class="segmented" :aria-label="t('filterInventory')">
             <button :class="{ active: stockFilter === 'available' }" @click="stockFilter = 'available'">{{ t('available') }}</button>
@@ -410,9 +495,9 @@ onMounted(() => {
             <article v-for="tile in filteredInventory" :key="tile.id" class="inventory-card" :class="{ selected: selectedTileId === tile.id, depleted: remaining(tile) === 0, brushing: brushTileId === tile.id }" :draggable="remaining(tile) > 0" tabindex="0" @dragstart="startInventoryDrag($event, tile)" @click="selectInventory(tile)" @dblclick.stop.prevent="quickPlace(tile)" @keydown.enter="selectInventory(tile)">
               <div class="tile-thumb"><img v-if="tileImage(tile)" :src="tileImage(tile)!" :alt="tile.name" loading="lazy" draggable="false" /><span v-else>{{ tile.name.charAt(0) }}</span><b v-if="brushTileId === tile.id" class="brush-dot" :title="t('selectedToPlace')"></b></div>
               <div class="card-copy">
-                <div class="card-title"><h3>{{ tile.name }}</h3><span>{{ remaining(tile) }}/{{ tile.good }}</span></div>
-                <p class="box-line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 7 8-4 8 4-8 4-8-4Z"/><path d="m4 7 8 4v10l-8-4V7Zm16 0-8 4v10l8-4V7Z"/></svg>{{ tile.boxes.join(' · ') || t('noBox') }}</p>
-                <div class="mini-counts"><span class="good">{{ tile.good }} {{ t('goodPlural') }}</span><span class="bad">{{ tile.bad }} {{ t('badPlural') }}</span></div>
+                <div class="card-title"><h3>{{ tile.name }}</h3><span v-if="showTileMetadata">{{ remaining(tile) }}/{{ tile.good }}</span></div>
+                <template v-if="showTileMetadata"><p class="box-line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 7 8-4 8 4-8 4-8-4Z"/><path d="m4 7 8 4v10l-8-4V7Zm16 0-8 4v10l8-4V7Z"/></svg>{{ tile.boxes.join(' · ') || t('noBox') }}</p>
+                <div class="mini-counts"><span class="good">{{ tile.good }} {{ t('goodPlural') }}</span><span class="bad">{{ tile.bad }} {{ t('badPlural') }}</span></div></template>
               </div>
             </article>
             <p v-if="!filteredInventory.length" class="empty-list">{{ t('noResults') }}</p>

@@ -3,6 +3,39 @@ import { tileImage } from './data/inventory'
 
 const CACHE_KEY = 'tile-image-features-v2'
 
+export type ColourDirection = {
+  dominantTileIds: Set<string>
+  secondaryTileIds: Set<string>
+  dominance: number
+}
+
+function limitTilesForDiversity(tiles: Tile[], capacity: number, diversity: number, direction?: ColourDirection) {
+  const eligible = tiles.filter((tile) => tile.good > 0)
+  const target = Math.min(eligible.length, capacity, Math.max(1, Math.round(capacity * diversity / 100)))
+  const selected: Tile[] = []
+  const addFrom = (source: Tile[], count: number) => {
+    for (const tile of source) {
+      if (selected.length >= count || selected.includes(tile)) continue
+      selected.push(tile)
+    }
+  }
+
+  if (direction) {
+    addFrom(eligible.filter((tile) => direction.dominantTileIds.has(tile.id)), Math.round(target * direction.dominance / 100))
+    addFrom(eligible.filter((tile) => direction.secondaryTileIds.has(tile.id)), target)
+  }
+  addFrom(eligible, target)
+
+  let stock = selected.reduce((total, tile) => total + tile.good, 0)
+  for (const tile of eligible) {
+    if (stock >= capacity) break
+    if (selected.includes(tile)) continue
+    selected.push(tile)
+    stock += tile.good
+  }
+  return selected
+}
+
 function rgbToHsl(r: number, g: number, b: number) {
   r /= 255
   g /= 255
@@ -134,43 +167,117 @@ function featureScore(feature: ImageFeatures, hueShift = 0) {
   return shiftedHue + feature.lightness * 0.24 + feature.edge * 0.1 - feature.symmetry * 0.04
 }
 
+function selectDirectedTiles(ordered: Tile[], capacity: number, direction: ColourDirection) {
+  const selected: Tile[] = []
+  const counts = new Map<string, number>()
+  const addFrom = (source: Tile[], target: number) => {
+    let added = 0
+    while (added < target) {
+      let addedThisRound = false
+      for (const tile of source) {
+        if (added >= target) break
+        const used = counts.get(tile.id) ?? 0
+        if (used >= tile.good) continue
+        selected.push(tile)
+        counts.set(tile.id, used + 1)
+        added += 1
+        addedThisRound = true
+      }
+      if (!addedThisRound) break
+    }
+  }
+
+  const dominant = ordered.filter((tile) => direction.dominantTileIds.has(tile.id))
+  const secondary = ordered.filter((tile) => direction.secondaryTileIds.has(tile.id))
+  addFrom(dominant, Math.round(capacity * direction.dominance / 100))
+  addFrom(secondary, capacity - selected.length)
+  addFrom(ordered, capacity - selected.length)
+  return selected
+}
+
+export function createRandomArrangement(
+  tiles: Tile[],
+  rows: number,
+  columns: number,
+  direction?: ColourDirection,
+  diversity = 100,
+): Cell[] {
+  const capacity = rows * columns
+  const availableTiles = limitTilesForDiversity(tiles, capacity, diversity, direction)
+  const selected: Tile[] = []
+  const counts = new Map<string, number>()
+  const addFrom = (source: Tile[], target: number) => {
+    const pool: Tile[] = []
+    for (const tile of source) {
+      const available = tile.good - (counts.get(tile.id) ?? 0)
+      for (let count = 0; count < available; count += 1) pool.push(tile)
+    }
+    for (let index = pool.length - 1; index > 0; index -= 1) {
+      const targetIndex = Math.floor(Math.random() * (index + 1))
+      ;[pool[index], pool[targetIndex]] = [pool[targetIndex], pool[index]]
+    }
+    for (const tile of pool.slice(0, target)) {
+      selected.push(tile)
+      counts.set(tile.id, (counts.get(tile.id) ?? 0) + 1)
+    }
+  }
+
+  if (direction) {
+    addFrom(availableTiles.filter((tile) => direction.dominantTileIds.has(tile.id)), Math.round(capacity * direction.dominance / 100))
+    addFrom(availableTiles.filter((tile) => direction.secondaryTileIds.has(tile.id)), capacity - selected.length)
+  }
+  addFrom(availableTiles, capacity - selected.length)
+
+  return Array.from({ length: capacity }, (_, index) => ({
+    tileId: selected[index]?.id ?? null,
+    rotation: Math.floor(Math.random() * 4) * 90,
+  }))
+}
+
 export function createSmartArrangement(
   tiles: Tile[],
   features: Record<string, ImageFeatures>,
   rows: number,
   columns: number,
   variation = 0,
+  direction?: ColourDirection,
+  diversity = 100,
 ): Cell[] {
   const capacity = rows * columns
   // The golden-angle increment gives every generation a distinctly different
   // starting point without abandoning the underlying chromatic ordering.
   const hueShift = (variation * 137.508) % 360
-  const ordered = tiles
+  const ordered = limitTilesForDiversity(tiles
     .filter((tile) => tile.good > 0 && features[tile.id])
-    .sort((a, b) => featureScore(features[a.id], hueShift) - featureScore(features[b.id], hueShift))
+    .sort((a, b) => featureScore(features[a.id], hueShift) - featureScore(features[b.id], hueShift)), capacity, diversity, direction)
 
   // Use the broadest possible variety first, sampled across the whole colour range.
-  const selected: Tile[] = []
-  const firstPass = Math.min(capacity, ordered.length)
-  const used = new Set<string>()
-  for (let index = 0; index < firstPass; index += 1) {
-    const sourceIndex = Math.min(ordered.length - 1, Math.floor((index * ordered.length) / firstPass))
-    const tile = ordered[sourceIndex]
-    selected.push(tile)
-    used.add(tile.id)
-  }
-  for (const tile of ordered) {
-    if (selected.length >= capacity) break
-    if (!used.has(tile.id)) selected.push(tile)
-  }
-  let round = 1
-  while (selected.length < capacity && round < Math.max(...ordered.map((tile) => tile.good), 0)) {
-    for (const tile of ordered) {
-      if (selected.length >= capacity) break
-      if (tile.good > round) selected.push(tile)
-    }
-    round += 1
-  }
+  const selected: Tile[] = direction
+    ? selectDirectedTiles(ordered, capacity, direction)
+    : (() => {
+        const result: Tile[] = []
+        const firstPass = Math.min(capacity, ordered.length)
+        const used = new Set<string>()
+        for (let index = 0; index < firstPass; index += 1) {
+          const sourceIndex = Math.min(ordered.length - 1, Math.floor((index * ordered.length) / firstPass))
+          const tile = ordered[sourceIndex]
+          result.push(tile)
+          used.add(tile.id)
+        }
+        for (const tile of ordered) {
+          if (result.length >= capacity) break
+          if (!used.has(tile.id)) result.push(tile)
+        }
+        let round = 1
+        while (result.length < capacity && round < Math.max(...ordered.map((tile) => tile.good), 0)) {
+          for (const tile of ordered) {
+            if (result.length >= capacity) break
+            if (tile.good > round) result.push(tile)
+          }
+          round += 1
+        }
+        return result
+      })()
   selected.sort((a, b) => featureScore(features[a.id], hueShift) - featureScore(features[b.id], hueShift))
   if (variation % 2 === 0) selected.reverse()
 
