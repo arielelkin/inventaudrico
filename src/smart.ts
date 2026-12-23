@@ -9,17 +9,6 @@ export type ColourDirection = {
   dominance: number
 }
 
-function limitTilesForDiversity(tiles: Tile[], capacity: number, diversity: number) {
-  const eligible = tiles.filter(tile => tile.good > 0)
-  const target = Math.max(1, Math.round(capacity * diversity / 100))
-  let stock = 0
-  return eligible.filter((tile, index) => {
-    if (index >= target && stock >= capacity) return false
-    stock += tile.good
-    return true
-  })
-}
-
 function rgbToHsl(r: number, g: number, b: number) {
   r /= 255
   g /= 255
@@ -155,52 +144,6 @@ export async function analyseInventory(
   }
   localStorage.setItem(CACHE_KEY, JSON.stringify(cached))
   return cached
-}
-
-export function createRandomArrangement(
-  tiles: Tile[],
-  rows: number,
-  columns: number,
-  direction?: ColourDirection,
-  diversity = 100,
-): Cell[] {
-  const capacity = rows * columns
-  const availableTiles = direction ? tiles : limitTilesForDiversity(tiles, capacity, diversity)
-  const selected: Tile[] = []
-  const counts = new Map<string, number>()
-  const addFrom = (source: Tile[], target: number) => {
-    const pool: Tile[] = []
-    for (const tile of source) {
-      const available = tile.good - (counts.get(tile.id) ?? 0)
-      for (let count = 0; count < available; count += 1) pool.push(tile)
-    }
-    for (let index = pool.length - 1; index > 0; index -= 1) {
-      const targetIndex = Math.floor(Math.random() * (index + 1))
-      ;[pool[index], pool[targetIndex]] = [pool[targetIndex], pool[index]]
-    }
-    for (const tile of pool.slice(0, target)) {
-      selected.push(tile)
-      counts.set(tile.id, (counts.get(tile.id) ?? 0) + 1)
-    }
-  }
-
-  if (direction) {
-    addFrom(availableTiles.filter((tile) => direction.dominantTileIds.has(tile.id)), Math.round(capacity * direction.dominance / 100))
-    addFrom(availableTiles.filter((tile) => direction.secondaryTileIds.has(tile.id)), capacity - selected.length)
-    addFrom(availableTiles.filter((tile) => direction.dominantTileIds.has(tile.id)), capacity - selected.length)
-  }
-  addFrom(availableTiles, capacity - selected.length)
-  if (direction) {
-    for (let i = selected.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1))
-      ;[selected[i], selected[j]] = [selected[j], selected[i]]
-    }
-  }
-
-  return Array.from({ length: capacity }, (_, index) => ({
-    tileId: selected[index]?.id ?? null,
-    rotation: Math.floor(Math.random() * 4) * 90,
-  }))
 }
 
 export { createSmartArrangement, patterns, type Pattern } from './composition'

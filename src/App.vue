@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { inventory, tileById, tileImage, totals } from './data/inventory'
 import { motifColors, type PaletteColor } from './data/palette'
-import { patterns, type Pattern, suggestMoves, analyseInventory, createRandomArrangement, createSmartArrangement } from './smart'
+import { patterns, type Pattern, suggestMoves, analyseInventory, createSmartArrangement } from './smart'
 import type { ColourDirection } from './smart'
 import type { Cell, ImageFeatures, Tile } from './types'
 
@@ -12,8 +12,8 @@ type ColorFilter = 'all' | PaletteColor
 const messages = {
   en: {
     automatic: 'Automatic',
-    styleLabel: 'Smart style',
-    cycle: 'Next',
+    styleLabel: 'Style',
+    previousStyle: 'Previous style', nextStyle: 'Next style',
     waves: 'Waves',
     weave: 'Basket weave',
     patchwork: 'Patchwork',
@@ -35,7 +35,6 @@ const messages = {
     instruction: 'Drag a tile from the inventory, or select one and click a grid cell.',
     selected: '{name} selected. Click a cell to place it.', selectionCancelled: 'Placement selection cancelled.',
     noGoodLeft: 'There are no good {name} tiles left.', cleared: 'Mosaic cleared. All good stock is available again.',
-    randomShortage: 'All {count} good tiles have been placed; the remaining cells have no available stock.',
     randomDone: 'Random composition generated within the good-stock limits.',
     analysingMessage: 'Analysing colour, contrast, geometry and symmetry…',
     centre: 'Start with a focal point',
@@ -48,7 +47,7 @@ const messages = {
     tap: 'Tap a tile to rotate or remove it',
     location: 'Row {r} · Col {c}',
     smartDone: 'Smart pattern created.',
-    smartFailed: 'The image analysis could not be completed. Try a random composition.', selectionCleared: 'Selection cleared.',
+    smartFailed: 'The image analysis could not be completed.', selectionCleared: 'Selection cleared.',
     occupiedCell: '{name}, row {row}, column {column}', emptyCell: 'Empty cell, row {row}, column {column}',
     rotate: 'Rotate 90°', remove: 'Remove', language: 'Language', gridFull: 'There is no empty space in the mosaic.',
     filterColor: 'Filter by dominant colour', colorAll: 'All colours', colorRed: 'Red', colorOrange: 'Orange',
@@ -62,8 +61,8 @@ const messages = {
   },
   fr: {
     automatic: 'Automatique',
-    styleLabel: 'Style intelligent',
-    cycle: 'Suivant',
+    styleLabel: 'Style',
+    previousStyle: 'Style précédent', nextStyle: 'Style suivant',
     waves: 'Vagues',
     weave: 'Tressage',
     patchwork: 'Patchwork',
@@ -85,7 +84,6 @@ const messages = {
     instruction: "Faites glisser un carreau depuis l’inventaire, ou sélectionnez-le puis cliquez sur une case.",
     selected: '{name} sélectionné. Cliquez sur une case pour le placer.', selectionCancelled: 'Sélection de placement annulée.',
     noGoodLeft: 'Il ne reste aucun carreau {name} en bon état.', cleared: 'Mosaïque vidée. Tout le stock en bon état est à nouveau disponible.',
-    randomShortage: 'Les {count} carreaux en bon état ont tous été placés ; les cases restantes sont sans stock.',
     randomDone: 'Composition aléatoire générée dans les limites du stock en bon état.',
     analysingMessage: 'Analyse de la couleur, du contraste, de la géométrie et de la symétrie…',
     centre: 'Créez un point focal',
@@ -98,7 +96,7 @@ const messages = {
     tap: 'Touchez un carreau pour le tourner ou le retirer',
     location: 'Ligne {r} · Col {c}',
     smartDone: 'Motif intelligent créé.',
-    smartFailed: "L’analyse des images n’a pas pu être terminée. Essayez une composition aléatoire.", selectionCleared: 'Sélection annulée.',
+    smartFailed: "L’analyse des images n’a pas pu être terminée.", selectionCleared: 'Sélection annulée.',
     occupiedCell: '{name}, ligne {row}, colonne {column}', emptyCell: 'Case vide, ligne {row}, colonne {column}',
     rotate: 'Tourner de 90°', remove: 'Retirer', language: 'Langue', gridFull: "Il n’y a aucune case vide dans la mosaïque.",
     filterColor: 'Filtrer par couleur dominante', colorAll: 'Toutes les couleurs', colorRed: 'Rouge', colorOrange: 'Orange',
@@ -112,8 +110,8 @@ const messages = {
   },
   es: {
     automatic: 'Automática',
-    styleLabel: 'Estilo inteligente',
-    cycle: 'Siguiente',
+    styleLabel: 'Estilo',
+    previousStyle: 'Estilo anterior', nextStyle: 'Estilo siguiente',
     waves: 'Ondas',
     weave: 'Trenzado',
     patchwork: 'Retales',
@@ -135,7 +133,6 @@ const messages = {
     instruction: 'Arrastra una pieza del inventario o selecciónala y haz clic en una celda.',
     selected: '{name} seleccionado. Haz clic en una celda para colocarlo.', selectionCancelled: 'Selección de colocación cancelada.',
     noGoodLeft: 'No quedan piezas buenas de {name}.', cleared: 'Mosaico vaciado. Todo el stock bueno vuelve a estar disponible.',
-    randomShortage: 'Se han colocado las {count} piezas buenas disponibles; los huecos restantes no tienen stock.',
     randomDone: 'Composición aleatoria generada respetando el stock bueno.',
     analysingMessage: 'Analizando color, contraste, geometría y simetría…',
     centre: 'Crea un punto focal',
@@ -148,7 +145,7 @@ const messages = {
     tap: 'Toca una baldosa para girarla o quitarla',
     location: 'Fila {r} · Col {c}',
     smartDone: 'Patrón inteligente creado.',
-    smartFailed: 'No se pudo completar el análisis. Prueba una composición aleatoria.', selectionCleared: 'Selección cancelada.',
+    smartFailed: 'No se pudo completar el análisis.', selectionCleared: 'Selección cancelada.',
     occupiedCell: '{name}, fila {row}, columna {column}', emptyCell: 'Hueco vacío, fila {row}, columna {column}',
     rotate: 'Girar 90°', remove: 'Quitar', language: 'Idioma', gridFull: 'No hay ningún hueco vacío en el mosaico.',
     filterColor: 'Filtrar por color dominante', colorAll: 'Todos los colores', colorRed: 'Rojo', colorOrange: 'Naranja',
@@ -188,7 +185,7 @@ function emptyCell(): Cell { return { tileId: null, rotation: 0 } }
 
 function initialState() {
   // Four rosettes inside a striped border with checkerboard corners.
-  const fallback = { rows: 6, columns: 6, cells: Array.from({ length: 36 }, (_, i) => {
+  const fallback = { style: 'frames' as Pattern, rows: 6, columns: 6, cells: Array.from({ length: 36 }, (_, i) => {
     const x = i % 6, y = Math.floor(i / 6)
     const side = x === 0 || x === 5
     const end = y === 0 || y === 5
@@ -197,7 +194,7 @@ function initialState() {
     return { tileId: 'tile-005', rotation: y % 2 ? (x % 2 ? 0 : 90) : (x % 2 ? 270 : 180) }
   }) }
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '') as { rows: number; columns: number; cells: Cell[] }
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '') as { rows: number; columns: number; cells: Cell[]; style?: Pattern }
     const validSize = (value: number) => Number.isInteger(value) && value >= MIN_SIZE && value <= MAX_SIZE
     if (!validSize(saved.rows) || !validSize(saved.columns) || saved.cells.length !== saved.rows * saved.columns) return fallback
     const counts = new Map<string, number>()
@@ -209,7 +206,8 @@ function initialState() {
       counts.set(tile.id, next)
       return { tileId: tile.id, rotation: Number.isFinite(cell.rotation) ? cell.rotation : 0 }
     })
-    return { rows: saved.rows, columns: saved.columns, cells }
+    const style = saved.style && patterns.includes(saved.style) ? saved.style : fallback.style
+    return { rows: saved.rows, columns: saved.columns, cells, style }
   } catch { return fallback }
 }
 
@@ -237,11 +235,8 @@ const rotationTimers = new Map<number, number>()
 const isAnalysing = ref(false)
 const analysisProgress = ref({ done: 0, total: 0 })
 const features = ref<Record<string, ImageFeatures>>({})
-const smartVariation = ref(0)
 const styleRuns = new Map<Pattern, number>()
-const smartStyle = ref<Pattern | 'cycle'>('cycle')
-const nextStyle = computed(() => smartStyle.value === 'cycle'
-  ? patterns[smartVariation.value % patterns.length] : smartStyle.value)
+const smartStyle = ref<Pattern>(saved.style)
 const notice = ref<{ key: MessageKey; values?: Record<string, string | number> }>({ key: 'instruction' })
 const noticeText = computed(() => t(notice.value.key, notice.value.values))
 
@@ -391,7 +386,7 @@ watch([rows, columns], ([newRows, newColumns]) => {
   if (newRows !== safeRows || newColumns !== safeColumns) { rows.value = safeRows; columns.value = safeColumns; return }
   resizeGrid(safeRows, safeColumns)
 })
-watch([rows, columns, cells], () => localStorage.setItem(STORAGE_KEY, JSON.stringify({ rows: rows.value, columns: columns.value, cells: cells.value })), { deep: true })
+watch([rows, columns, cells, smartStyle], () => localStorage.setItem(STORAGE_KEY, JSON.stringify({ rows: rows.value, columns: columns.value, cells: cells.value, style: smartStyle.value })), { deep: true })
 watch(applyColourDirection, (enabled) => { if (enabled) applyDiversity.value = false })
 watch(applyDiversity, (enabled) => { if (enabled) applyColourDirection.value = false })
 
@@ -479,27 +474,40 @@ function rotateCell(index: number) {
 
 function clearMosaic() { cells.value = Array.from({ length: rows.value * columns.value }, emptyCell); selectedCell.value = null; brushTileId.value = null; setNotice('cleared') }
 
-async function randomArrangement() {
-  if (applyColourDirection.value) features.value = await ensureFeatures()
-  selectedCell.value = null
-  cells.value = createRandomArrangement(inventory, rows.value, columns.value, applyColourDirection.value ? colourDirection.value : undefined, applyDiversity.value ? diversity.value : 100)
-  brushTileId.value = null
-  const stock = inventory.reduce((total, tile) => total + tile.good, 0)
-  setNotice(stock < cells.value.length ? 'randomShortage' : 'randomDone', stock < cells.value.length ? { count: stock } : undefined)
+function stepStyle(delta: number) {
+  const index = patterns.indexOf(smartStyle.value)
+  smartStyle.value = patterns[(index + delta + patterns.length) % patterns.length]
 }
 
-async function smartArrangement() {
+watch(smartStyle, () => generateComposition())
+
+async function generateComposition(random = false) {
   if (isAnalysing.value) return
-  isAnalysing.value = true; setNotice('analysingMessage')
+  isAnalysing.value = true
+  setNotice('analysingMessage')
   try {
-    features.value = await ensureFeatures()
+    const analysis = await ensureFeatures()
+    const pattern = smartStyle.value
+    const direction = applyColourDirection.value ? colourDirection.value : undefined
+    const variety = applyDiversity.value ? diversity.value : undefined
+    const generate = (run: number) => createSmartArrangement(
+      inventory, analysis, rows.value, columns.value, run, direction, variety, pattern,
+    )
+    const run = random ? Math.floor(Math.random() * 10000) : styleRuns.get(pattern) ?? 0
+    let next = generate(run)
+    if (random) {
+      // Stock or colour limits can make several variations identical.
+      const unchanged = () => next.every((cell, i) => cell.tileId === cells.value[i].tileId
+        && cell.rotation === cells.value[i].rotation % 360)
+      for (let attempt = 1; attempt <= 5 && unchanged(); attempt++) next = generate(run + attempt)
+      if (unchanged()) next.forEach(cell => { cell.rotation = (cell.rotation + 90) % 360 })
+    } else {
+      styleRuns.set(pattern, run + 1)
+    }
+    cells.value = next
     selectedCell.value = null
-    const pattern = nextStyle.value
-    const run = styleRuns.get(pattern) ?? 0
-    cells.value = createSmartArrangement(inventory, features.value, rows.value, columns.value, run, applyColourDirection.value ? colourDirection.value : undefined, applyDiversity.value ? diversity.value : undefined, pattern)
-    styleRuns.set(pattern, run + 1)
-    smartVariation.value += 1
-    brushTileId.value = null; setNotice('smartDone')
+    brushTileId.value = null
+    setNotice(random ? 'randomDone' : 'smartDone')
   } catch { setNotice('smartFailed') }
   finally { isAnalysing.value = false }
 }
@@ -549,18 +557,19 @@ onMounted(() => {
             <label>{{ t('rows') }} <input v-model.lazy.number="rows" inputmode="numeric" type="number" :min="MIN_SIZE" :max="MAX_SIZE" /></label><span>×</span>
             <label>{{ t('columns') }} <input v-model.lazy.number="columns" inputmode="numeric" type="number" :min="MIN_SIZE" :max="MAX_SIZE" /></label>
           </div>
-          <label class="smart-style">
-            {{ t('styleLabel') }}
-            <select v-model="smartStyle">
-              <option value="cycle">{{ t('cycle') }} · {{ t(nextStyle) }}</option>
+          <div class="smart-style">
+            <label for="style-picker">{{ t('styleLabel') }}</label>
+            <button type="button" :aria-label="t('previousStyle')" :title="t('previousStyle')" @click="stepStyle(-1)">‹</button>
+            <select id="style-picker" v-model="smartStyle">
               <option v-for="pattern in patterns" :key="pattern" :value="pattern">{{ t(pattern) }}</option>
             </select>
-          </label>
+            <button type="button" :aria-label="t('nextStyle')" :title="t('nextStyle')" @click="stepStyle(1)">›</button>
+          </div>
           <div class="composition-actions">
-            <button class="action-button random" @click="randomArrangement">
+            <button class="action-button random" :disabled="isAnalysing" @click="generateComposition(true)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>{{ t('random') }}
             </button>
-            <button class="action-button smart" :disabled="isAnalysing" @click="smartArrangement">
+            <button class="action-button smart" :disabled="isAnalysing" @click="generateComposition()">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.3 4.2L17 9l-3.7 1.8L12 15l-1.3-4.2L7 9l3.7-1.8L12 3Z"/><path d="m19 14 .7 2.3L22 17l-2.3.7L19 20l-.7-2.3L16 17l2.3-.7L19 14ZM5 2l.7 2.3L8 5l-2.3.7L5 8l-.7-2.3L2 5l2.3-.7L5 2Z"/></svg>
               {{ isAnalysing ? `${t('analysing')} ${analysisProgress.done}/${analysisProgress.total}` : t('smart') }}
             </button>

@@ -28,7 +28,7 @@ npm run preview
 
 Al entrar por primera vez aparece un mosaico de 6 × 6. Si ya hay un tablero guardado, se conserva incluso cuando está vacío.
 
-El navegador analiza el color, la luminosidad, la simetría y los bordes de las fotos. En **Estilo inteligente**, la opción **Siguiente** recorre los estilos al pulsar **Inteligente**. Selecciona un estilo para explorar variantes del mismo patrón.
+El navegador analiza el color, la luminosidad, la simetría y los bordes de las fotos. Al seleccionar un **Estilo** o pulsar las flechas se genera una composición al instante. **Inteligente** recorre las variantes del estilo seleccionado y **Aleatorio** elige una variante distinta al azar. El estilo se guarda con el tablero.
 
 - **Ondas** crea franjas en zigzag y **Trenzado** alterna parejas horizontales y verticales.
 - **Retales** agrupa las piezas en molinillos de 2 × 2 y **Degradado** ordena las diagonales de oscuro a claro.

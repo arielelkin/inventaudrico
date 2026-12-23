@@ -121,8 +121,13 @@ button { color: inherit; }
 .apply-colour-direction input { width: 16px; height: 16px; margin: 0; accent-color: var(--green); cursor: pointer; }
 .apply-diversity { display: flex; align-items: center; gap: 8px; margin-top: 8px; cursor: pointer; font-size: 12px; line-height: 1.25; }
 .apply-diversity input { width: 16px; height: 16px; margin: 0; accent-color: var(--green); cursor: pointer; }
-.smart-style { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; font-size: 13px; color: var(--green); }
-.smart-style select { min-width: 0; max-width: 68%; flex: 1; padding: 0 6px; height: 40px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 3px; font: inherit; }
+.smart-style { display: grid; align-items: center; grid-template-columns: auto 44px minmax(0, 1fr) 44px; margin-top: 14px; font-size: 13px; color: var(--green); }
+.smart-style label { margin-right: 12px; }
+.smart-style button, .smart-style select { min-width: 0; height: 44px; border: 1px solid var(--line); background: var(--paper); color: inherit; cursor: pointer; }
+.smart-style button { font: 24px/1 system-ui, sans-serif; border-radius: 4px 0 0 4px; }
+.smart-style button:last-child { border-radius: 0 4px 4px 0; }
+.smart-style button:hover { background: var(--green-soft); }
+.smart-style select { padding: 0 6px; border-inline: 0; border-radius: 0; font: inherit; color: var(--ink); text-align: center; }
 .mix { margin-top: 10px; font: 12px/1.5 system-ui, sans-serif; color: var(--green); }
 .mix strong { display: block; color: var(--terracotta); }
 .composition-actions { display: grid; grid-template-columns: .82fr 1.48fr .62fr; align-items: stretch; gap: 6px; margin-top: 16px; }
