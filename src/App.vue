@@ -1,15 +1,29 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { inventory, tileById, tileImage, totals } from './data/inventory'
-import { analyseInventory, createRandomArrangement, createSmartArrangement } from './smart'
+import { motifColors, type PaletteColor } from './data/palette'
+import { patterns, type Pattern, suggestMoves, analyseInventory, createRandomArrangement, createSmartArrangement } from './smart'
 import type { ColourDirection } from './smart'
 import type { Cell, ImageFeatures, Tile } from './types'
 
 type Locale = 'en' | 'fr' | 'es'
-type ColorFilter = 'all' | 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'neutral'
+type ColorFilter = 'all' | PaletteColor
 
 const messages = {
   en: {
+    styleLabel: 'Smart style',
+    cycle: 'Next',
+    waves: 'Waves',
+    weave: 'Basket weave',
+    patchwork: 'Patchwork',
+    gradient: 'Gradient',
+    frames: 'Frames',
+    diamonds: 'Diamonds',
+    cross: 'Crossed diagonals',
+    onBoard: 'On board',
+    other: 'Other',
+    limited: 'Stock limits the requested mix',
+    zoom: 'Zoom', alternate: 'Continue the alternating pattern',
     brandEyebrow: 'Hydraulic tile inventory', brandTitle: 'Mosaic workshop', collectionTotals: 'Collection totals',
     good: 'Good', bad: 'Damaged', designs: 'Designs', composition: 'Composition', workspace: 'Workspace',
     rows: 'Rows', columns: 'Columns', random: 'Random', smart: 'Smart', analysing: 'Analysing', clear: 'Clear',
@@ -23,7 +37,16 @@ const messages = {
     randomShortage: 'All {count} good tiles have been placed; the remaining cells have no available stock.',
     randomDone: 'Random composition generated within the good-stock limits.',
     analysingMessage: 'Analysing colour, contrast, geometry and symmetry…',
-    smartDone: 'Smart composition created using visual variety, a colour flow and radial orientation.',
+    centre: 'Start with a focal point',
+    balance: 'Balance the opposite side',
+    turn: 'Repeat a quarter turn away',
+    echo: 'Echo the colour and texture',
+    contrast: 'Add colour contrast',
+    place: 'Place',
+    another: 'Another idea',
+    tap: 'Tap a tile to rotate or remove it',
+    location: 'Row {r} · Col {c}',
+    smartDone: 'Smart pattern created.',
     smartFailed: 'The image analysis could not be completed. Try a random composition.', selectionCleared: 'Selection cleared.',
     occupiedCell: '{name}, row {row}, column {column}', emptyCell: 'Empty cell, row {row}, column {column}',
     rotate: 'Rotate 90°', remove: 'Remove', language: 'Language', gridFull: 'There is no empty space in the mosaic.',
@@ -37,6 +60,19 @@ const messages = {
     tileName: 'Tile', quantity: 'Count', boxes: 'Boxes',
   },
   fr: {
+    styleLabel: 'Style intelligent',
+    cycle: 'Suivant',
+    waves: 'Vagues',
+    weave: 'Tressage',
+    patchwork: 'Patchwork',
+    gradient: 'Dégradé',
+    frames: 'Cadres',
+    diamonds: 'Losanges',
+    cross: 'Diagonales croisées',
+    onBoard: 'En place',
+    other: 'Autres',
+    limited: 'Stock insuffisant pour ces proportions',
+    zoom: 'Zoom', alternate: 'Poursuivez l’alternance',
     brandEyebrow: 'Inventaire de carreaux hydrauliques', brandTitle: 'Atelier de mosaïques', collectionTotals: 'Totaux de la collection',
     good: 'Bons', bad: 'Abîmés', designs: 'Motifs', composition: 'Composition', workspace: 'Espace de travail',
     rows: 'Lignes', columns: 'Colonnes', random: 'Aléatoire', smart: 'Intelligente', analysing: 'Analyse', clear: 'Vider',
@@ -50,7 +86,16 @@ const messages = {
     randomShortage: 'Les {count} carreaux en bon état ont tous été placés ; les cases restantes sont sans stock.',
     randomDone: 'Composition aléatoire générée dans les limites du stock en bon état.',
     analysingMessage: 'Analyse de la couleur, du contraste, de la géométrie et de la symétrie…',
-    smartDone: 'Composition intelligente créée avec variété visuelle, progression chromatique et orientation radiale.',
+    centre: 'Créez un point focal',
+    balance: 'Équilibrez le côté opposé',
+    turn: 'Répétez à un quart de tour',
+    echo: 'Reprenez la couleur et la texture',
+    contrast: 'Ajoutez du contraste',
+    place: 'Poser',
+    another: 'Autre idée',
+    tap: 'Touchez un carreau pour le tourner ou le retirer',
+    location: 'Ligne {r} · Col {c}',
+    smartDone: 'Motif intelligent créé.',
     smartFailed: "L’analyse des images n’a pas pu être terminée. Essayez une composition aléatoire.", selectionCleared: 'Sélection annulée.',
     occupiedCell: '{name}, ligne {row}, colonne {column}', emptyCell: 'Case vide, ligne {row}, colonne {column}',
     rotate: 'Tourner de 90°', remove: 'Retirer', language: 'Langue', gridFull: "Il n’y a aucune case vide dans la mosaïque.",
@@ -64,6 +109,19 @@ const messages = {
     tileName: 'Carreau', quantity: 'Qté', boxes: 'Caisses',
   },
   es: {
+    styleLabel: 'Estilo inteligente',
+    cycle: 'Siguiente',
+    waves: 'Ondas',
+    weave: 'Trenzado',
+    patchwork: 'Retales',
+    gradient: 'Degradado',
+    frames: 'Marcos',
+    diamonds: 'Rombos',
+    cross: 'Diagonales cruzadas',
+    onBoard: 'En el tablero',
+    other: 'Otros',
+    limited: 'Stock insuficiente para esta proporción',
+    zoom: 'Ampliar', alternate: 'Continúa la alternancia',
     brandEyebrow: 'Inventario hidráulico', brandTitle: 'Taller de mosaicos', collectionTotals: 'Totales de la colección',
     good: 'Buenos', bad: 'Malos', designs: 'Diseños', composition: 'Composición', workspace: 'Espacio de trabajo',
     rows: 'Filas', columns: 'Columnas', random: 'Aleatorio', smart: 'Inteligente', analysing: 'Analizando', clear: 'Vaciar',
@@ -77,7 +135,16 @@ const messages = {
     randomShortage: 'Se han colocado las {count} piezas buenas disponibles; los huecos restantes no tienen stock.',
     randomDone: 'Composición aleatoria generada respetando el stock bueno.',
     analysingMessage: 'Analizando color, contraste, geometría y simetría…',
-    smartDone: 'Composición inteligente creada con variedad visual, recorrido cromático y orientación radial.',
+    centre: 'Crea un punto focal',
+    balance: 'Equilibra el lado opuesto',
+    turn: 'Repite a un cuarto de vuelta',
+    echo: 'Repite el color y la textura',
+    contrast: 'Añade contraste de color',
+    place: 'Colocar',
+    another: 'Otra idea',
+    tap: 'Toca una baldosa para girarla o quitarla',
+    location: 'Fila {r} · Col {c}',
+    smartDone: 'Patrón inteligente creado.',
     smartFailed: 'No se pudo completar el análisis. Prueba una composición aleatoria.', selectionCleared: 'Selección cancelada.',
     occupiedCell: '{name}, fila {row}, columna {column}', emptyCell: 'Hueco vacío, fila {row}, columna {column}',
     rotate: 'Girar 90°', remove: 'Quitar', language: 'Idioma', gridFull: 'No hay ningún hueco vacío en el mosaico.',
@@ -117,7 +184,15 @@ const STORAGE_KEY = 'mosaic-workbench-v1'
 function emptyCell(): Cell { return { tileId: null, rotation: 0 } }
 
 function initialState() {
-  const fallback = { rows: 5, columns: 5, cells: Array.from({ length: 25 }, emptyCell) }
+  // Four rosettes inside a striped border with checkerboard corners.
+  const fallback = { rows: 6, columns: 6, cells: Array.from({ length: 36 }, (_, i) => {
+    const x = i % 6, y = Math.floor(i / 6)
+    const side = x === 0 || x === 5
+    const end = y === 0 || y === 5
+    if (side && end) return { tileId: 'tile-063', rotation: 0 }
+    if (side || end) return { tileId: 'tile-018', rotation: side ? 90 : 0 }
+    return { tileId: 'tile-005', rotation: y % 2 ? (x % 2 ? 0 : 90) : (x % 2 ? 270 : 180) }
+  }) }
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '') as { rows: number; columns: number; cells: Cell[] }
     const validSize = (value: number) => Number.isInteger(value) && value >= MIN_SIZE && value <= MAX_SIZE
@@ -136,18 +211,18 @@ function initialState() {
 }
 
 const saved = initialState()
+const zoomed = ref(false)
 const rows = ref(saved.rows)
 const columns = ref(saved.columns)
 const cells = ref<Cell[]>(saved.cells)
 const search = ref('')
 const stockFilter = ref<'available' | 'all' | 'unavailable'>('available')
 const colorFilter = ref<ColorFilter>('all')
-type PaletteColor = Exclude<ColorFilter, 'all'>
 const dominantPaletteColor = ref<PaletteColor>('green')
 const secondaryPaletteColor = ref<PaletteColor>('neutral')
 const dominance = ref(60)
 const applyColourDirection = ref(false)
-const diversity = ref(60)
+const diversity = ref(25)
 const applyDiversity = ref(true)
 const showTileMetadata = ref(false)
 const selectedTileId = ref<string | null>(inventory.find((tile) => tile.good > 0)?.id ?? null)
@@ -160,6 +235,9 @@ const isAnalysing = ref(false)
 const analysisProgress = ref({ done: 0, total: 0 })
 const features = ref<Record<string, ImageFeatures>>({})
 const smartVariation = ref(0)
+const smartStyle = ref<Pattern | 'cycle'>('cycle')
+const nextStyle = computed(() => smartStyle.value === 'cycle'
+  ? patterns[smartVariation.value % patterns.length] : smartStyle.value)
 const notice = ref<{ key: MessageKey; values?: Record<string, string | number> }>({ key: 'instruction' })
 const noticeText = computed(() => t(notice.value.key, notice.value.values))
 
@@ -194,10 +272,22 @@ const colorFilters: Array<{ value: ColorFilter; label: MessageKey; swatch: strin
 ]
 const paletteSwatches = computed(() => colorFilters.filter((option): option is { value: PaletteColor; label: MessageKey; swatch: string } => option.value !== 'all'))
 const colourDirection = computed<ColourDirection>(() => ({
-  dominantTileIds: new Set(inventory.filter((tile) => dominantColor(features.value[tile.id]) === dominantPaletteColor.value).map((tile) => tile.id)),
-  secondaryTileIds: new Set(inventory.filter((tile) => dominantColor(features.value[tile.id]) === secondaryPaletteColor.value).map((tile) => tile.id)),
+  dominantTileIds: new Set(inventory.filter((tile) => tileColor(tile) === dominantPaletteColor.value).map((tile) => tile.id)),
+  secondaryTileIds: new Set(inventory.filter((tile) => tileColor(tile) === secondaryPaletteColor.value).map((tile) => tile.id)),
   dominance: dominance.value,
 }))
+const mix = computed(() => {
+  const { dominantTileIds, secondaryTileIds, dominance } = colourDirection.value
+  const count = (ids: Set<string>) => inventory.reduce((sum, tile) =>
+    sum + (ids.has(tile.id) ? usedCounts.value.get(tile.id) ?? 0 : 0), 0)
+  const stock = (ids: Set<string>) => inventory.reduce((sum, tile) =>
+    sum + (ids.has(tile.id) ? tile.good : 0), 0)
+  const goal = Math.round(rows.value * columns.value * dominance / 100)
+  const dominant = count(dominantTileIds)
+  const secondary = count(secondaryTileIds)
+  return { dominant, secondary, other: placed.value - dominant - secondary,
+    limited: stock(dominantTileIds) < goal || stock(secondaryTileIds) < rows.value * columns.value - goal }
+})
 const diversityTarget = computed(() => Math.min(
   rows.value * columns.value,
   inventory.filter((tile) => tile.good > 0).length,
@@ -218,7 +308,10 @@ function paletteLabel(color: PaletteColor) {
   return t(colorFilters.find((option) => option.value === color)?.label ?? 'colorNeutral')
 }
 
-function dominantColor(feature: ImageFeatures | undefined): ColorFilter | null {
+function tileColor(tile: Tile): PaletteColor | null {
+  const motif = motifColors.get(tile.id)
+  if (motif) return motif
+  const feature = features.value[tile.id]
   if (!feature) return null
   if (feature.saturation < 0.12 || feature.lightness < 0.16) return 'neutral'
   const hue = feature.hue
@@ -230,10 +323,26 @@ function dominantColor(feature: ImageFeatures | undefined): ColorFilter | null {
   return 'purple'
 }
 const visibleColorFilters = computed(() => colorFilters.filter((option) =>
-  option.value === 'all' || inventory.some((tile) => dominantColor(features.value[tile.id]) === option.value),
+  option.value === 'all' || inventory.some((tile) => tileColor(tile) === option.value),
 ))
 
 function remaining(tile: Tile) { return Math.max(0, tile.good - (usedCounts.value.get(tile.id) ?? 0)) }
+const ideas = computed(() => placed.value === cells.value.length ? [] :
+  suggestMoves(cells.value, columns.value, selectedCell.value, inventory.filter(tile => remaining(tile)), features.value))
+const ideaIndex = ref(0)
+watch(ideas, () => { ideaIndex.value = 0 })
+const idea = computed(() => ideas.value[ideaIndex.value])
+const activeCell = computed(() => selectedCell.value !== null && cells.value[selectedCell.value]?.tileId
+  ? tileById.get(cells.value[selectedCell.value].tileId!) : null)
+
+function acceptIdea() {
+  const move = idea.value
+  if (!move || cells.value[move.index].tileId || !remaining(move.tile)) return
+  brushTileId.value = null
+  placeTile(move.index, move.tile.id)
+  cells.value[move.index].rotation = move.rotation
+}
+
 function normalize(value: string) { return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase() }
 
 const filteredInventory = computed(() => {
@@ -241,7 +350,7 @@ const filteredInventory = computed(() => {
   return inventory.filter((tile) => {
     const matchesSearch = !query || normalize(`${tile.name} ${tile.boxes.join(' ')}`).includes(query)
     const matchesStock = stockFilter.value === 'all' || (stockFilter.value === 'available' && tile.good > 0) || (stockFilter.value === 'unavailable' && tile.good === 0)
-    const matchesColor = colorFilter.value === 'all' || dominantColor(features.value[tile.id]) === colorFilter.value
+    const matchesColor = colorFilter.value === 'all' || tileColor(tile) === colorFilter.value
     return matchesSearch && matchesStock && matchesColor
   })
 })
@@ -265,6 +374,7 @@ function resizeGrid(newRows: number, newColumns: number) {
     }
   }
   cells.value = resized
+  zoomed.value = false
   previousRows = newRows
   previousColumns = newColumns
   selectedCell.value = null
@@ -298,6 +408,7 @@ function placeTile(index: number, tileId: string) {
   cells.value[index] = { tileId, rotation: 0 }
   selectedTileId.value = tileId
   selectedCell.value = index
+  if (!remaining(tile)) brushTileId.value = null
 }
 
 function quickPlace(tile: Tile) {
@@ -362,10 +473,11 @@ function rotateCell(index: number) {
   }, 240))
 }
 
-function clearMosaic() { cells.value = Array.from({ length: rows.value * columns.value }, emptyCell); selectedCell.value = null; setNotice('cleared') }
+function clearMosaic() { cells.value = Array.from({ length: rows.value * columns.value }, emptyCell); selectedCell.value = null; brushTileId.value = null; setNotice('cleared') }
 
 async function randomArrangement() {
   if (applyColourDirection.value) features.value = await ensureFeatures()
+  selectedCell.value = null
   cells.value = createRandomArrangement(inventory, rows.value, columns.value, applyColourDirection.value ? colourDirection.value : undefined, applyDiversity.value ? diversity.value : 100)
   brushTileId.value = null
   const stock = inventory.reduce((total, tile) => total + tile.good, 0)
@@ -377,8 +489,10 @@ async function smartArrangement() {
   isAnalysing.value = true; setNotice('analysingMessage')
   try {
     features.value = await ensureFeatures()
+    selectedCell.value = null
+    const pattern = nextStyle.value
     smartVariation.value += 1
-    cells.value = createSmartArrangement(inventory, features.value, rows.value, columns.value, smartVariation.value, applyColourDirection.value ? colourDirection.value : undefined, applyDiversity.value ? diversity.value : 100)
+    cells.value = createSmartArrangement(inventory, features.value, rows.value, columns.value, smartVariation.value, applyColourDirection.value ? colourDirection.value : undefined, applyDiversity.value ? diversity.value : 25, pattern)
     brushTileId.value = null; setNotice('smartDone')
   } catch { setNotice('smartFailed') }
   finally { isAnalysing.value = false }
@@ -426,9 +540,16 @@ onMounted(() => {
             <p class="physical-size">{{ footprint }} {{ t('footprint') }} · {{ area }} m²<br>{{ t('tileSize') }} · {{ placed }}/{{ rows * columns }} {{ t('placed') }}</p>
           </div>
           <div class="dimension-controls">
-            <label>{{ t('rows') }} <input v-model.number="rows" type="number" :min="MIN_SIZE" :max="MAX_SIZE" /></label><span>×</span>
-            <label>{{ t('columns') }} <input v-model.number="columns" type="number" :min="MIN_SIZE" :max="MAX_SIZE" /></label>
+            <label>{{ t('rows') }} <input v-model.lazy.number="rows" inputmode="numeric" type="number" :min="MIN_SIZE" :max="MAX_SIZE" /></label><span>×</span>
+            <label>{{ t('columns') }} <input v-model.lazy.number="columns" inputmode="numeric" type="number" :min="MIN_SIZE" :max="MAX_SIZE" /></label>
           </div>
+          <label class="smart-style">
+            {{ t('styleLabel') }}
+            <select v-model="smartStyle">
+              <option value="cycle">{{ t('cycle') }} · {{ t(nextStyle) }}</option>
+              <option v-for="pattern in patterns" :key="pattern" :value="pattern">{{ t(pattern) }}</option>
+            </select>
+          </label>
           <div class="composition-actions">
             <button class="action-button random" @click="randomArrangement">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>{{ t('random') }}
@@ -439,6 +560,11 @@ onMounted(() => {
             </button>
             <button class="action-button clear" :disabled="placed === 0" @click="clearMosaic">{{ t('clear') }}</button>
           </div>
+            <div v-if="applyColourDirection" class="mix" aria-live="polite">
+              {{ t('onBoard') }} · {{ paletteLabel(dominantPaletteColor) }} {{ mix.dominant }} · {{ paletteLabel(secondaryPaletteColor) }} {{ mix.secondary }}
+              <span v-if="mix.other"> · {{ t('other') }} {{ mix.other }}</span>
+              <strong v-if="mix.limited">{{ t('limited') }}</strong>
+            </div>
           <label class="diversity-control"><span>{{ t('diversity') }}</span><input v-model.number="diversity" type="range" min="10" max="100" step="5" /><output>{{ t('diversityValue', { value: diversity, count: diversityTarget }) }}</output></label>
           <label class="apply-diversity"><input v-model="applyDiversity" type="checkbox" /><span>{{ t('applyDiversity') }}</span></label>
           <section class="colour-direction" :aria-label="t('colourDirection')">
@@ -491,7 +617,7 @@ onMounted(() => {
               @click="colorFilter = option.value"
             ><i :style="{ background: option.swatch }"></i></button>
           </div>
-          <div class="inventory-list">
+          <div class="inventory-list" :class="{ compact: !showTileMetadata }">
             <article v-for="tile in filteredInventory" :key="tile.id" class="inventory-card" :class="{ selected: selectedTileId === tile.id, depleted: remaining(tile) === 0, brushing: brushTileId === tile.id }" :draggable="remaining(tile) > 0" tabindex="0" @dragstart="startInventoryDrag($event, tile)" @click="selectInventory(tile)" @dblclick.stop.prevent="quickPlace(tile)" @keydown.enter="selectInventory(tile)">
               <div class="tile-thumb"><img v-if="tileImage(tile)" :src="tileImage(tile)!" :alt="tile.name" loading="lazy" draggable="false" /><span v-else>{{ tile.name.charAt(0) }}</span><b v-if="brushTileId === tile.id" class="brush-dot" :title="t('selectedToPlace')"></b></div>
               <div class="card-copy">
@@ -506,17 +632,37 @@ onMounted(() => {
       </aside>
 
       <section class="detail-panel">
-        <div class="mosaic-stage">
+        <div class="mosaic-stage" :class="{ zoomed }">
           <div class="mosaic-frame" :style="{ '--columns': columns, '--rows': rows, '--aspect': `${columns} / ${rows}`, '--grid-max-width': `${78 * columns / rows}vh` }">
             <div class="measure measure-top"><span>{{ columns * 20 }} cm</span></div>
             <div class="measure measure-side"><span>{{ rows * 20 }} cm</span></div>
             <div class="mosaic-grid" @dragend="dragSource = null">
-              <button v-for="(cell, index) in cells" :key="index" class="mosaic-cell" :class="{ occupied: cell.tileId, selected: selectedCell === index, rotating: rotatingCells.has(index) }" :draggable="Boolean(cell.tileId)" :aria-label="cellLabel(cell, index)" @click="cellClicked(index)" @dragstart="startCellDrag($event, index)" @dragover.prevent @drop.prevent="dropOnCell(index)">
+              <button v-for="(cell, index) in cells" :key="index" class="mosaic-cell" :class="{ occupied: cell.tileId, selected: selectedCell === index, suggested: idea?.index === index, rotating: rotatingCells.has(index) }" :draggable="Boolean(cell.tileId)" :aria-label="cellLabel(cell, index)" @click="cellClicked(index)" @dragstart="startCellDrag($event, index)" @dragover.prevent @drop.prevent="dropOnCell(index)">
                 <img v-if="cell.tileId && imageForCell(cell)" :src="imageForCell(cell)!" :alt="tileById.get(cell.tileId)?.name" :style="{ transform: `rotate(${cell.rotation}deg)` }" draggable="false" />
+                <img v-else-if="idea?.index === index && tileImage(idea.tile)" class="preview" alt="" :src="tileImage(idea.tile)!" :style="{ transform: `rotate(${idea.rotation}deg)` }" />
                 <span v-else class="cell-number">{{ index + 1 }}</span>
                 <span v-if="cell.tileId" class="cell-tools" @dblclick.stop.prevent><i :title="t('rotate')" @click.stop="rotateCell(index)">↻</i><i :title="t('remove')" @click.stop="clearCell(index)">×</i></span>
               </button>
             </div>
+          </div>
+        </div>
+        <div class="board-tools">
+          <button v-if="Math.max(rows, columns) >= 7" class="zoom" :aria-pressed="zoomed" @click="zoomed = !zoomed">{{ zoomed ? '−' : '+' }} {{ t('zoom') }}</button>
+          <div v-if="brushTileId" class="tool-row">
+            <span>{{ t('selected', { name: tileById.get(brushTileId)!.name }) }}</span>
+            <button @click="brushTileId = null">{{ t('cancelSelection') }}</button>
+          </div>
+          <div v-else-if="activeCell && selectedCell !== null" class="tool-row">
+            <strong>{{ activeCell.name }}</strong>
+            <button @click="rotateCell(selectedCell)">↻ {{ t('rotate') }}</button>
+            <button @click="clearCell(selectedCell)">× {{ t('remove') }}</button>
+          </div>
+          <p v-else-if="!idea">{{ t('tap') }}</p>
+          <div v-if="idea" class="tool-row tip" aria-live="polite">
+            <img v-if="tileImage(idea.tile)" :src="tileImage(idea.tile)!" alt="" :style="{ transform: `rotate(${idea.rotation}deg)` }" />
+            <span><strong>{{ t(idea.reason) }}</strong><br>{{ idea.tile.name }} · {{ t('location', { r: Math.floor(idea.index / columns) + 1, c: idea.index % columns + 1 }) }} · {{ idea.rotation }}°</span>
+            <button v-if="ideas.length > 1" :aria-label="t('another')" :title="t('another')" @click="ideaIndex = (ideaIndex + 1) % ideas.length">⟳</button>
+            <button class="accept" @click="acceptIdea">{{ t('place') }}</button>
           </div>
         </div>
       </section>

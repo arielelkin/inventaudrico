@@ -26,4 +26,21 @@ npm run preview
 
 ## Composición inteligente
 
-La primera ejecución analiza en el navegador el color dominante, luminosidad, contraste de bordes y simetría de cada foto. Después prioriza variedad, crea un recorrido cromático y orienta las piezas radialmente, siempre dentro del stock bueno. El resultado ya es utilizable; fotos recortadas, enderezadas y con color normalizado harán que la clasificación visual sea más precisa en una siguiente fase.
+Al entrar por primera vez aparece un mosaico de 6 × 6. Si ya hay un tablero guardado, se conserva incluso cuando está vacío.
+
+El navegador analiza el color, la luminosidad, la simetría y los bordes de las fotos. En **Estilo inteligente**, la opción **Siguiente** recorre los estilos al pulsar **Inteligente**. Selecciona un estilo para explorar variantes del mismo patrón.
+
+- **Ondas** crea franjas en zigzag y **Trenzado** alterna parejas horizontales y verticales.
+- **Retales** escalona pequeños molinillos y **Degradado** ordena las diagonales de oscuro a claro.
+- **Marcos**, **Rombos** y **Diagonales cruzadas** usan simetría central y, en tableros cuadrados, también giros de 90° para marcos y rombos.
+
+La diversidad baja favorece la repetición. Al activar **Dirección de color**, tanto **Inteligente** como **Aleatorio** priorizan las dos familias elegidas. La proporción se redondea a piezas enteras. Si una familia se agota, se usa primero la otra y solo después se añaden otros colores. El contador indica las cantidades reales en el tablero y avisa cuando faltan existencias.
+
+Las familias de color se asignaron a mano según el motivo visible de cada foto en `src/data/palette.ts`. Los diseños nuevos sin clasificar usan el análisis automático.
+
+## Colocación manual
+
+- En móvil, desliza el inventario en horizontal. Toca un diseño y luego una casilla para colocarlo. Cancela la selección para girar o quitar piezas.
+- En tableros de siete o más filas o columnas, **Ampliar** permite recorrer el mosaico con celdas más grandes.
+- Toca una casilla vacía para pedir ideas en ese punto. El recuadro discontinuo muestra una propuesta que solo descuenta existencias al pulsar **Colocar**. Usa **⟳** para ver alternativas.
+- Las sugerencias buscan simetrías, alternancias o relaciones de color con las piezas vecinas. Para las propuestas de color se comparan los cuatro giros según la luminosidad de los bordes. El encaje es aproximado y depende del recorte de las fotos.

@@ -1,7 +1,7 @@
 import type { Cell, ImageFeatures, Tile } from './types'
 import { tileImage } from './data/inventory'
 
-const CACHE_KEY = 'tile-image-features-v2'
+const CACHE_KEY = 'tile-image-features-v3'
 
 export type ColourDirection = {
   dominantTileIds: Set<string>
@@ -9,31 +9,15 @@ export type ColourDirection = {
   dominance: number
 }
 
-function limitTilesForDiversity(tiles: Tile[], capacity: number, diversity: number, direction?: ColourDirection) {
-  const eligible = tiles.filter((tile) => tile.good > 0)
-  const target = Math.min(eligible.length, capacity, Math.max(1, Math.round(capacity * diversity / 100)))
-  const selected: Tile[] = []
-  const addFrom = (source: Tile[], count: number) => {
-    for (const tile of source) {
-      if (selected.length >= count || selected.includes(tile)) continue
-      selected.push(tile)
-    }
-  }
-
-  if (direction) {
-    addFrom(eligible.filter((tile) => direction.dominantTileIds.has(tile.id)), Math.round(target * direction.dominance / 100))
-    addFrom(eligible.filter((tile) => direction.secondaryTileIds.has(tile.id)), target)
-  }
-  addFrom(eligible, target)
-
-  let stock = selected.reduce((total, tile) => total + tile.good, 0)
-  for (const tile of eligible) {
-    if (stock >= capacity) break
-    if (selected.includes(tile)) continue
-    selected.push(tile)
+function limitTilesForDiversity(tiles: Tile[], capacity: number, diversity: number) {
+  const eligible = tiles.filter(tile => tile.good > 0)
+  const target = Math.max(1, Math.round(capacity * diversity / 100))
+  let stock = 0
+  return eligible.filter((tile, index) => {
+    if (index >= target && stock >= capacity) return false
     stock += tile.good
-  }
-  return selected
+    return true
+  })
 }
 
 function rgbToHsl(r: number, g: number, b: number) {
@@ -118,6 +102,17 @@ async function extractFeatures(tile: Tile): Promise<ImageFeatures> {
       if (x < size / 2) symmetry += Math.abs(grey[index] - grey[y * size + (size - 1 - x)])
     }
   }
+  // Sample clockwise so rotations only change the side index. Average
+  // short segments to reduce sensitivity to chips and photographic noise.
+  const borders = [0, 1, 2, 3].map(side => Array.from({ length: 8 }, (_, segment) => {
+    let sum = 0
+    for (let x = segment * 4; x < segment * 4 + 4; x++) {
+      const opposite = size - 1 - x
+      const index = [x, x * size + size - 1, (size - 1) * size + opposite, opposite * size][side]
+      sum += grey[index]
+    }
+    return sum / 4
+  }))
   const count = pixels.length / 4
   const hsl = rgbToHsl(red / count, green / count, blue / count)
   const dominantIndex = hueBins.reduce((best, bin, index) => bin.weight > hueBins[best].weight ? index : best, 0)
@@ -125,6 +120,7 @@ async function extractFeatures(tile: Tile): Promise<ImageFeatures> {
   const dominantCoverage = Math.min(1, dominantBin.count / (count * 0.08))
   const dominantSaturation = dominantBin.count ? (dominantBin.saturation / dominantBin.count) * dominantCoverage : 0
   return {
+    borders,
     hue: dominantSaturation > 0.1 ? (dominantIndex + 0.5) * (360 / hueBins.length) : hsl.hue,
     saturation: Math.max(hsl.saturation, dominantSaturation),
     lightness: hsl.lightness,
@@ -161,40 +157,6 @@ export async function analyseInventory(
   return cached
 }
 
-function featureScore(feature: ImageFeatures, hueShift = 0) {
-  // Hue provides the main chromatic sweep; luminance and geometry refine it.
-  const shiftedHue = ((feature.hue + hueShift) % 360) / 360
-  return shiftedHue + feature.lightness * 0.24 + feature.edge * 0.1 - feature.symmetry * 0.04
-}
-
-function selectDirectedTiles(ordered: Tile[], capacity: number, direction: ColourDirection) {
-  const selected: Tile[] = []
-  const counts = new Map<string, number>()
-  const addFrom = (source: Tile[], target: number) => {
-    let added = 0
-    while (added < target) {
-      let addedThisRound = false
-      for (const tile of source) {
-        if (added >= target) break
-        const used = counts.get(tile.id) ?? 0
-        if (used >= tile.good) continue
-        selected.push(tile)
-        counts.set(tile.id, used + 1)
-        added += 1
-        addedThisRound = true
-      }
-      if (!addedThisRound) break
-    }
-  }
-
-  const dominant = ordered.filter((tile) => direction.dominantTileIds.has(tile.id))
-  const secondary = ordered.filter((tile) => direction.secondaryTileIds.has(tile.id))
-  addFrom(dominant, Math.round(capacity * direction.dominance / 100))
-  addFrom(secondary, capacity - selected.length)
-  addFrom(ordered, capacity - selected.length)
-  return selected
-}
-
 export function createRandomArrangement(
   tiles: Tile[],
   rows: number,
@@ -203,7 +165,7 @@ export function createRandomArrangement(
   diversity = 100,
 ): Cell[] {
   const capacity = rows * columns
-  const availableTiles = limitTilesForDiversity(tiles, capacity, diversity, direction)
+  const availableTiles = direction ? tiles : limitTilesForDiversity(tiles, capacity, diversity)
   const selected: Tile[] = []
   const counts = new Map<string, number>()
   const addFrom = (source: Tile[], target: number) => {
@@ -225,13 +187,77 @@ export function createRandomArrangement(
   if (direction) {
     addFrom(availableTiles.filter((tile) => direction.dominantTileIds.has(tile.id)), Math.round(capacity * direction.dominance / 100))
     addFrom(availableTiles.filter((tile) => direction.secondaryTileIds.has(tile.id)), capacity - selected.length)
+    addFrom(availableTiles.filter((tile) => direction.dominantTileIds.has(tile.id)), capacity - selected.length)
   }
   addFrom(availableTiles, capacity - selected.length)
+  if (direction) {
+    for (let i = selected.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[selected[i], selected[j]] = [selected[j], selected[i]]
+    }
+  }
 
   return Array.from({ length: capacity }, (_, index) => ({
     tileId: selected[index]?.id ?? null,
     rotation: Math.floor(Math.random() * 4) * 90,
   }))
+}
+
+export const patterns = ['waves', 'weave', 'patchwork', 'gradient', 'frames', 'diamonds', 'cross'] as const
+export type Pattern = typeof patterns[number]
+
+function patternGroups(rows: number, columns: number, pattern: Pattern, variation: number) {
+  const capacity = rows * columns
+  const groups = new Map<string, { band: number; indices: number[]; turns: number[] }>()
+  const flip = variation % 2 === 0
+  for (let index = 0; index < capacity; index++) {
+    const x = index % columns
+    const y = Math.floor(index / columns)
+    const u = flip ? columns - 1 - x : x
+    const bx = Math.floor(u / 2)
+    const by = Math.floor(y / 2)
+    let band: number
+    let key: string
+    let turn: number
+    if (pattern === 'waves') {
+      // Continuous zigzag ribbons, changing direction every three columns.
+      const phase = (u + variation) % 6
+      band = y + Math.abs(phase - 3)
+      key = String(band)
+      turn = phase < 3 ? 0 : 1
+    } else if (pattern === 'weave') {
+      const vertical = (bx + by) % 2
+      band = vertical
+      key = vertical ? 'v-' + u + '-' + by : 'h-' + y + '-' + bx
+      turn = vertical
+    } else if (pattern === 'patchwork') {
+      // Stagger the joins between courses of tiny pinwheels.
+      const shifted = u + by % 2
+      band = by * (columns + 1) + Math.floor(shifted / 2)
+      key = String(band)
+      turn = y % 2 ? 3 - shifted % 2 : shifted % 2
+    } else if (pattern === 'gradient') {
+      band = u + y
+      key = String(band)
+      turn = flip ? 1 : 0
+    } else {
+      const dx = 2 * x - columns + 1
+      const dy = 2 * y - rows + 1
+      const ax = Math.abs(dx), ay = Math.abs(dy)
+      band = Math.floor((pattern === 'frames' ? Math.max(ax, ay)
+        : pattern === 'diamonds' ? ax + ay : Math.abs(ax - ay)) / 2)
+      const opposite = capacity - 1 - index
+      const quarter = x * columns + columns - 1 - y
+      key = String(rows === columns && pattern !== 'cross'
+        ? Math.min(index, opposite, quarter, capacity - 1 - quarter) : Math.min(index, opposite))
+      turn = Math.floor(Math.atan2(dy, dx) * 2 / Math.PI) + 4
+    }
+    const group = groups.get(key) ?? { band, indices: [], turns: [] }
+    group.indices.push(index)
+    group.turns.push((turn + variation) % 4)
+    groups.set(key, group)
+  }
+  return [...groups.values()].sort((a, b) => a.band - b.band)
 }
 
 export function createSmartArrangement(
@@ -242,60 +268,158 @@ export function createSmartArrangement(
   variation = 0,
   direction?: ColourDirection,
   diversity = 100,
+  pattern: Pattern = patterns[variation % patterns.length],
 ): Cell[] {
   const capacity = rows * columns
-  // The golden-angle increment gives every generation a distinctly different
-  // starting point without abandoning the underlying chromatic ordering.
-  const hueShift = (variation * 137.508) % 360
-  const ordered = limitTilesForDiversity(tiles
-    .filter((tile) => tile.good > 0 && features[tile.id])
-    .sort((a, b) => featureScore(features[a.id], hueShift) - featureScore(features[b.id], hueShift)), capacity, diversity, direction)
-
-  // Use the broadest possible variety first, sampled across the whole colour range.
-  const selected: Tile[] = direction
-    ? selectDirectedTiles(ordered, capacity, direction)
-    : (() => {
-        const result: Tile[] = []
-        const firstPass = Math.min(capacity, ordered.length)
-        const used = new Set<string>()
-        for (let index = 0; index < firstPass; index += 1) {
-          const sourceIndex = Math.min(ordered.length - 1, Math.floor((index * ordered.length) / firstPass))
-          const tile = ordered[sourceIndex]
-          result.push(tile)
-          used.add(tile.id)
-        }
-        for (const tile of ordered) {
-          if (result.length >= capacity) break
-          if (!used.has(tile.id)) result.push(tile)
-        }
-        let round = 1
-        while (result.length < capacity && round < Math.max(...ordered.map((tile) => tile.good), 0)) {
-          for (const tile of ordered) {
-            if (result.length >= capacity) break
-            if (tile.good > round) result.push(tile)
-          }
-          round += 1
-        }
-        return result
-      })()
-  selected.sort((a, b) => featureScore(features[a.id], hueShift) - featureScore(features[b.id], hueShift))
-  if (variation % 2 === 0) selected.reverse()
+  const hue = variation * 137.508 % 360
+  const available = tiles.filter(tile => tile.good && features[tile.id])
+  if (!available.length) throw new Error('No tile photos available')
+  const target = Math.min(available.length, Math.max(1, Math.round(capacity * diversity / 100)))
+  const dominantGoal = Math.round(capacity * (direction?.dominance ?? 0) / 100)
+  let dominantUsed = 0
 
   const result: Cell[] = Array.from({ length: capacity }, () => ({ tileId: null, rotation: 0 }))
-  let selectionIndex = 0
-  for (let row = 0; row < rows; row += 1) {
-    for (let offset = 0; offset < columns; offset += 1) {
-      const column = row % 2 === 0 ? offset : columns - 1 - offset
-      const cellIndex = row * columns + column
-      const tile = selected[selectionIndex]
-      if (!tile) continue
-      const dx = column - (columns - 1) / 2
-      const dy = row - (rows - 1) / 2
-      const angle = (Math.atan2(dy, dx) * 180) / Math.PI + 180
-      const rotation = ((Math.round(angle / 90) + variation) * 90) % 360
-      result[cellIndex] = { tileId: tile.id, rotation }
-      selectionIndex += 1
+  const counts = new Map<string, number>()
+  let left = capacity
+  const groups = patternGroups(rows, columns, pattern, variation)
+  for (const { indices: group, turns, band } of groups) {
+    const progress = band / Math.max(1, columns + rows - 2)
+    const gradient = pattern === 'gradient'
+    const accent = gradient ? progress < (direction?.dominance ?? 50) / 100 : band % 2 === 0
+    const tone = (hue + (gradient ? progress * 130 : pattern === 'patchwork' ? band * 47 : accent ? 0 : 155)) % 360
+    const lightness = gradient ? .38 + progress * .48 : accent ? .52 : .79
+    let offset = 0
+    while (offset < group.length) {
+      // Reserve a slot for every design still needed by the diversity slider.
+      const need = direction ? 0 : Math.max(0, target - counts.size)
+      let best = Infinity
+      let chosen: Tile | undefined
+      let copies = 0
+      for (const tile of available) {
+        const used = counts.get(tile.id) ?? 0
+        const dominant = !!direction?.dominantTileIds.has(tile.id)
+        const quota = dominant ? dominantGoal - dominantUsed : left - (dominantGoal - dominantUsed)
+        const size = Math.min(group.length - offset, tile.good - used,
+          need ? left - need + (used ? 0 : 1) : left, quota > 0 ? quota : left)
+        if (size <= 0) continue
+        const f = features[tile.id]
+        const palettePenalty = direction
+          ? (!dominant && !direction.secondaryTileIds.has(tile.id) ? 200 : quota <= 0 ? 100 : dominant === accent ? 0 : 20)
+          : (!need && !used ? 100 : 0)
+        const score = palettePenalty - Math.min(size, 4) * 4 + used / capacity * 2
+          + hueDistance(f.hue, tone) * Math.max(.18, f.saturation)
+          + Math.abs(f.lightness - lightness) * (gradient ? 6 : 2)
+          + (accent ? -f.edge * 3 : 1 - f.symmetry)
+        if (score < best) { best = score; chosen = tile; copies = size }
+      }
+      if (!chosen) return result
+      counts.set(chosen.id, (counts.get(chosen.id) ?? 0) + copies)
+      if (direction?.dominantTileIds.has(chosen.id)) dominantUsed += copies
+      left -= copies
+      for (let i = 0; i < copies; i++, offset++) {
+        result[group[offset]] = { tileId: chosen.id, rotation: turns[offset] * 90 }
+      }
     }
   }
+  if (pattern === 'gradient') {
+    // Stock and diversity constraints can introduce tonal jumps late in the
+    // pass. Reorder the chosen tiles without changing their quantities.
+    const order = groups.flatMap(group => group.indices)
+    const sorted = order.map(index => result[index]).sort((a, b) =>
+      features[a.tileId!].lightness - features[b.tileId!].lightness)
+    order.forEach((index, i) => { result[index] = sorted[i] })
+  }
   return result
+}
+
+function hueDistance(a: number, b: number) {
+  const delta = Math.abs(a - b)
+  return Math.min(delta, 360 - delta) / 180
+}
+
+export function suggestMoves(cells: Cell[], columns: number, focus: number | null,
+  stock: Tile[], features: Record<string, ImageFeatures>) {
+  const moves: { index: number; tile: Tile; rotation: number; reason: 'centre' | 'alternate' | 'balance' | 'turn' | 'echo' | 'contrast' }[] = []
+  const rows = cells.length / columns
+  const fixed = focus !== null && !cells[focus]?.tileId ? focus : null
+  const filled = cells.flatMap((cell, i) => cell.tileId ? [i] : [])
+  const distance = (a: number, b: number) =>
+    Math.abs(a % columns - b % columns) + Math.abs(Math.floor(a / columns) - Math.floor(b / columns))
+  if (!filled.length) {
+    const index = fixed ?? Math.floor(rows / 2) * columns + Math.floor(columns / 2)
+    const tile = stock.filter(t => t.good >= 4).sort((a, b) => (features[b.id]?.edge ?? 0) - (features[a.id]?.edge ?? 0))[0]
+    if (tile) moves.push({ index, tile, rotation: 0, reason: 'centre' })
+    return moves
+  }
+  if (focus !== null) filled.sort((a, b) => distance(a, focus) - distance(b, focus))
+  for (const i of filled) {
+    const source = cells[i]
+    const tile = stock.find(t => t.id === source.tileId)
+    if (!tile) continue
+    const opposite = cells.length - i - 1
+    const quarter = i % columns * columns + columns - 1 - Math.floor(i / columns)
+    if (!cells[opposite].tileId && (fixed === null || fixed === opposite))
+      moves.push({ index: opposite, tile, rotation: (source.rotation + 180) % 360, reason: 'balance' })
+    if (rows === columns && !cells[quarter].tileId && (fixed === null || fixed === quarter))
+      moves.push({ index: quarter, tile, rotation: (source.rotation + 90) % 360, reason: 'turn' })
+    if (moves.length) break
+  }
+  const empty = cells.flatMap((cell, i) => cell.tileId ? [] : [i])
+  const index = fixed ?? empty.sort((a, b) => distance(a, filled[0]) - distance(b, filled[0]))[0]
+  if (index === undefined) return moves
+  const near = filled.filter(i => distance(index, i) === 1)
+  // Extend A–B–A along an existing row or column, without wrapping at an edge.
+  for (const i of near) {
+    const beyond = 2 * i - index
+    const repeat = cells[beyond]
+    if (!repeat?.tileId || repeat.tileId === cells[i].tileId || distance(i, beyond) !== 1) continue
+    const tile = stock.find(t => t.id === repeat.tileId)
+    if (tile) {
+      moves.unshift({ index, tile, rotation: repeat.rotation % 360, reason: 'alternate' })
+      break
+    }
+  }
+  const anchor = cells[near[0] ?? filled[0]]
+  const references = (near.length ? near : [filled[0]])
+    .map(i => features[cells[i].tileId!]).filter(Boolean)
+  if (!references.length) return moves
+
+  // Neighbours traverse the shared edge in reverse. Compare all four
+  // orientations and prefer ones where dark and light markings line up.
+  function bestRotation(tile: Tile) {
+    const seams = near.flatMap(i => {
+      const cell = cells[i]
+      const other = features[cell.tileId!]
+      if (!other) return []
+      const side = i % columns === index % columns ? (i < index ? 0 : 2) : (i < index ? 3 : 1)
+      const facing = (side + 6 - Math.round(cell.rotation / 90) % 4) % 4
+      return [{ side, samples: other.borders[facing] }]
+    })
+    let rotation = anchor.rotation % 360
+    let best = Infinity
+    for (let turn = 0; turn < 4 && seams.length; turn++) {
+      let error = 0
+      for (const { side, samples } of seams) {
+        const edge = features[tile.id].borders[(side + 4 - turn) % 4]
+        error += edge.reduce((total, value, i) => total + Math.abs(value - samples[samples.length - 1 - i]), 0)
+      }
+      if (error < best) { best = error; rotation = turn * 90 }
+    }
+    return rotation
+  }
+
+  const candidates = stock.filter(t => features[t.id] && t.id !== anchor.tileId)
+  for (const reason of ['echo', 'contrast'] as const) {
+    const score = (tile: Tile) => {
+      const f = features[tile.id]
+      return references.reduce((total, reference) => {
+        const difference = hueDistance(reference.hue, f.hue) * Math.min(reference.saturation, f.saturation)
+          + Math.abs(reference.lightness - f.lightness)
+        return total + (reason === 'echo' ? difference + Math.abs(reference.edge - f.edge) : -difference)
+      }, 0)
+    }
+    const tile = candidates.sort((a, b) => score(a) - score(b)).find(t => !moves.some(m => m.tile === t))
+    if (tile) moves.push({ index, tile, rotation: bestRotation(tile), reason })
+  }
+  return moves
 }
