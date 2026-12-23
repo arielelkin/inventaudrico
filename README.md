@@ -28,7 +28,7 @@ El catálogo usa los [nombres valencianos seleccionados](docs/seleccio-armand.md
 
 ## Compartir una composición
 
-Pulsa **Copiar enlace** o copia la dirección del navegador. La ruta indica el estilo, el número de variante y, si difiere de 6 × 6, el tamaño en filas por columnas. La composición inicial se llama `/frames/studio`.
+Para compartir la composición, copia la dirección del navegador. La ruta indica el estilo, el número de variante y, si difiere de 6 × 6, el tamaño en filas por columnas. La composición inicial se llama `/frames/studio`.
 
 | Ejemplo | Resultado |
 | --- | --- |
@@ -49,7 +49,7 @@ Cada edición actualiza la dirección sin cambiar los enlaces que ya se han comp
 
 Al entrar por primera vez aparece un mosaico de 6 × 6. Si ya hay un tablero guardado, se conserva incluso cuando está vacío.
 
-Los controles **Filas** y **Columnas** permiten elegir de 1 a 24 piezas por lado. El mosaico se recompone al moverlos con la misma variante y los ajustes activos. Para colocar piezas a mano, marca **Conservar las baldosas y dejar las casillas nuevas vacías**. Se mantiene la zona común desde la esquina superior izquierda. Si vuelves a ampliar el tablero antes de editar las piezas, generar otra composición o recargar la página, recuperas las piezas que quedaban fuera. El **Ancho de junta** va de 0 a 2 mm en pasos de 0,5 mm. El valor inicial es 1 mm. Las cotas suman las juntas interiores a las piezas de 200 mm.
+Los controles **Filas** y **Columnas** permiten elegir de 1 a 24 piezas por lado. El mosaico se recompone al moverlos con la misma variante y los ajustes activos. Para colocar piezas a mano, marca **Conservar las baldosas y dejar las casillas nuevas vacías**. Se mantiene la zona común desde la esquina superior izquierda. Si vuelves a ampliar el tablero antes de editar las piezas, generar otra composición o recargar la página, recuperas las piezas que quedaban fuera. El **Ancho de junta** va de 0 a 2 mm en pasos de 0,5 mm. El valor inicial es 1 mm. El botón de la regla junto a **Ajustar bordes** muestra u oculta las cotas. Las cotas suman las juntas interiores a las piezas de 200 mm.
 
 El navegador analiza el color, la luminosidad, la simetría y los bordes de las fotos. Al seleccionar un **Estilo** o pulsar las flechas se genera una composición al instante. **Inteligente** recorre las variantes del estilo seleccionado y **Aleatorio** elige una variante distinta al azar. El estilo se guarda con el tablero.
 
@@ -76,9 +76,15 @@ Las familias de color se asignaron a mano según el motivo visible de cada foto 
 
 El ajuste es opcional. **Ajustar bordes** prueba giros individuales y en grupos de piezas iguales. Mantiene el diseño de cada casilla y compara perfiles de color a dos distancias de cada junta. El porcentaje indica cuánto ha disminuido la diferencia entre perfiles. Una puntuación mejor puede alterar un motivo intencionado. **Deshacer ajuste** recupera los giros anteriores hasta la próxima edición, incluso si se recarga la página.
 
+## Vistas
+
+En **Perspectiva**, justo encima de **En la composición**, **Planta** permite editar y medir el mosaico. **Suelo** muestra cómo se vería en perspectiva y **Isométrica** mantiene las líneas paralelas. En **Interactiva**, arrastra en horizontal para girar o en vertical para inclinar. Usa las flechas del teclado para ajustar el ángulo e Inicio para restablecer la vista. En móvil, al ampliar la vista interactiva puedes deslizar el mosaico. Desactiva **Desplazar** para volver a girarlo. Al copiar la dirección se conserva el ángulo sin cambiar las piezas.
+
 ## Colocación manual
 
+- Toca o pulsa una pieza para seleccionarla. Repite el gesto sobre la misma pieza para quitar la selección.
 - En móvil, desliza el inventario en horizontal. Toca un diseño y luego una casilla para colocarlo. Cancela la selección para girar o quitar piezas.
+- En escritorio, usa la rueda del ratón sobre el mosaico para acercarte a la zona del puntero o alejarte.
 - En tableros de siete o más filas o columnas, **Ampliar** permite recorrer el mosaico con celdas más grandes.
 - Toca una casilla vacía para pedir ideas en ese punto. El recuadro discontinuo muestra una propuesta que solo descuenta existencias al pulsar **Colocar**. Usa **⟳** para ver alternativas.
 - Las sugerencias buscan simetrías, alternancias o relaciones de color con las piezas vecinas. La opción **Continúa el dibujo** compara los cuatro giros de cada diseño disponible con los bordes contiguos. El encaje es aproximado y depende del recorte de las fotos.

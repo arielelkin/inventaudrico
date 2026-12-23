@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { maxDesigns, generateV1, type Recipe, type Applied, encodeComposition, decodeComposition, MIN_SIZE, MAX_SIZE, type Composition, type EdgePreview } from './replay'
+import { interactiveTransform, initialAngle, projectBoard, readView, viewPath, views, type View } from './perspective'
 import { matchEdges } from './edges'
 import { inventory, tileById, tileImage } from './data/inventory'
 import { motifColors, type PaletteColor } from './data/palette'
@@ -13,12 +14,13 @@ type ColorFilter = 'all' | PaletteColor
 
 const messages = {
   en: {
-    copyLink: 'Copy link', copied: 'Link copied', invalidLink: 'Invalid composition link. Your board is unchanged.',
+    viewLabel: 'Perspective', flat: 'Flat', floor: 'Floor', isometric: 'Isometric', interactive: 'Interactive', dragView: 'Drag to rotate and tilt', resetView: 'Reset view', pan: 'Pan',
+    invalidLink: 'Invalid composition link. Your board is unchanged.',
     eclipse: 'Eclipse', tartan: 'Tartan', meander: 'Meander', atelier: 'Atelier', dunes: 'Dunes',
     windmill: 'Windmill', scallops: 'Scallops', hourglass: 'Hourglass', syncopation: 'Syncopation', portals: 'Portals',
     joinEdges: 'Continue the drawing',
     spiral: 'Spiral', arcade: 'Arcade', fault: 'Fault line', align: 'Match edges', undoAlign: 'Undo matching', noMatch: 'No closer match found', matched: '{count} rotations · {percent}% lower mismatch',
-    automatic: 'Automatic', grout: 'Grout width',
+    automatic: 'Automatic', grout: 'Grout width', dimensions: 'Show dimensions',
     keepTiles: 'Keep tiles and leave new cells empty',
     varietyHelp: 'Fewer designs mean more repeats. Choose either a target count or a colour direction for the next composition.',
     styleLabel: 'Style',
@@ -67,12 +69,13 @@ const messages = {
     tileName: 'Tile', quantity: 'Count', boxes: 'Boxes',
   },
   fr: {
-    copyLink: 'Copier le lien', copied: 'Lien copié', invalidLink: 'Lien invalide. Votre composition est inchangée.',
+    viewLabel: 'Perspective', flat: 'Plan', floor: 'Sol', isometric: 'Isométrie', interactive: 'Interactive', dragView: 'Glissez pour tourner et incliner', resetView: 'Réinitialiser la vue', pan: 'Déplacer',
+    invalidLink: 'Lien invalide. Votre composition est inchangée.',
     eclipse: 'Éclipse', tartan: 'Tartan', meander: 'Méandre', atelier: 'Atelier', dunes: 'Dunes',
     windmill: 'Moulin', scallops: 'Écailles', hourglass: 'Sablier', syncopation: 'Syncope', portals: 'Portails',
     joinEdges: 'Prolongez le dessin',
     spiral: 'Spirale', arcade: 'Arcades', fault: 'Faille', align: 'Raccorder les bords', undoAlign: 'Annuler les raccords', noMatch: 'Aucun meilleur raccord', matched: '{count} rotations · écart réduit de {percent} %',
-    automatic: 'Automatique', grout: 'Largeur du joint',
+    automatic: 'Automatique', grout: 'Largeur du joint', dimensions: 'Afficher les dimensions',
     keepTiles: 'Garder les carreaux et laisser les nouvelles cases vides',
     varietyHelp: 'Moins de motifs, plus de répétitions. Pour la prochaine composition, choisissez le nombre de motifs ou la direction chromatique.',
     styleLabel: 'Style',
@@ -121,12 +124,13 @@ const messages = {
     tileName: 'Carreau', quantity: 'Qté', boxes: 'Caisses',
   },
   es: {
-    copyLink: 'Copiar enlace', copied: 'Enlace copiado', invalidLink: 'Enlace no válido. Se conserva tu composición.',
+    viewLabel: 'Perspectiva', flat: 'Planta', floor: 'Suelo', isometric: 'Isométrica', interactive: 'Interactiva', dragView: 'Arrastra para girar e inclinar', resetView: 'Restablecer vista', pan: 'Desplazar',
+    invalidLink: 'Enlace no válido. Se conserva tu composición.',
     eclipse: 'Eclipse', tartan: 'Tartán', meander: 'Meandro', atelier: 'Taller', dunes: 'Dunas',
     windmill: 'Molino', scallops: 'Escamas', hourglass: 'Reloj de arena', syncopation: 'Síncopa', portals: 'Portales',
     joinEdges: 'Continúa el dibujo',
     spiral: 'Espiral', arcade: 'Arcada', fault: 'Falla', align: 'Ajustar bordes', undoAlign: 'Deshacer ajuste', noMatch: 'No se encontró un ajuste mejor', matched: '{count} giros · diferencia reducida un {percent} %',
-    automatic: 'Automática', grout: 'Ancho de junta',
+    automatic: 'Automática', grout: 'Ancho de junta', dimensions: 'Mostrar cotas',
     keepTiles: 'Conservar las baldosas y dejar las casillas nuevas vacías',
     varietyHelp: 'Menos diseños significa más repeticiones. Para la próxima composición, elige el número de diseños o la dirección de color.',
     styleLabel: 'Estilo',
@@ -189,7 +193,7 @@ function detectLocale(): Locale {
 
 const locale = detectLocale()
 document.documentElement.lang = locale
-document.title = messages[locale].brandTitle + " · Espigola"
+document.title = messages[locale].brandTitle
 function t(key: MessageKey, values: Record<string, string | number> = {}) {
   return Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), messages[locale][key] as string)
 }
@@ -211,7 +215,142 @@ function initialState(): Composition {
 }
 
 const saved = initialState()
-const zoomed = ref(false)
+const showDimensions = ref(false)
+const zoom = ref(1)
+const pan = ref(true)
+watch(zoom, () => { pan.value = true })
+const frame = ref<HTMLElement | null>(null)
+
+const camera = readView(location.search)
+const view = ref<View>(camera.view)
+const tilt = ref(camera.tilt)
+const rotation = ref(camera.rotation)
+const flat = computed(() => view.value === 'flat')
+const surface = ref<HTMLElement | null>(null)
+const angleOutput = ref<HTMLOutputElement | null>(null)
+let drag: { id: number; x: number; y: number; speed: number; tilt: number; rotation: number } | null = null
+let orbitFrame = 0
+
+function clampTilt(value: number) { return Math.max(0, Math.min(75, value)) }
+function wrapAngle(value: number) { return ((value + 180) % 360 + 360) % 360 - 180 }
+function formatAngles(yaw: number, pitch: number) { return `${Math.round(yaw)}° · ${Math.round(pitch)}°` }
+
+function setAngle(pitch: number, yaw: number) {
+  tilt.value = Number(clampTilt(pitch).toFixed(2))
+  rotation.value = Number(wrapAngle(yaw).toFixed(2))
+}
+
+function startOrbit(event: PointerEvent) {
+  if (zoom.value > 1 && pan.value && window.matchMedia('(width < 960px)').matches) return
+  if (drag || !event.isPrimary || event.button !== 0) return
+  const target = event.currentTarget as HTMLElement
+  target.setPointerCapture(event.pointerId)
+  const speed = 180 / Math.max(260, Math.min(700, target.clientWidth))
+  drag = { id: event.pointerId, x: event.clientX, y: event.clientY, speed, tilt: tilt.value, rotation: rotation.value }
+}
+
+// Keep pointer motion out of Vue's tile and inventory render loops.
+function paintOrbit() {
+  orbitFrame = 0
+  if (!drag || !surface.value || !angleOutput.value) return
+  surface.value.style.transform = interactiveTransform(drag.tilt, drag.rotation)
+  const label = formatAngles(drag.rotation, drag.tilt)
+  if (angleOutput.value.textContent !== label) angleOutput.value.textContent = label
+}
+
+function orbit(event: PointerEvent) {
+  if (!drag || event.pointerId !== drag.id) return
+  drag.tilt = clampTilt(drag.tilt + (drag.y - event.clientY) * drag.speed / 2)
+  drag.rotation = wrapAngle(drag.rotation - (event.clientX - drag.x) * drag.speed)
+  drag.x = event.clientX
+  drag.y = event.clientY
+  if (!orbitFrame) orbitFrame = requestAnimationFrame(paintOrbit)
+}
+
+function cancelOrbit() {
+  cancelAnimationFrame(orbitFrame)
+  orbitFrame = 0
+  drag = null
+}
+
+function endOrbit(event: PointerEvent) {
+  if (!drag || drag.id !== event.pointerId) return
+  if (event.type === 'pointerup') orbit(event)
+  setAngle(drag.tilt, drag.rotation)
+  cancelOrbit()
+  // Also restore the committed pose if a drag ended exactly where it began.
+  if (surface.value) surface.value.style.transform = interactiveTransform(tilt.value, rotation.value)
+  if (angleOutput.value) angleOutput.value.textContent = formatAngles(rotation.value, tilt.value)
+}
+
+onBeforeUnmount(cancelOrbit)
+
+async function revealBoard() {
+  if (window.matchMedia('(width < 960px)').matches) {
+    await nextTick()
+    frame.value?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+  }
+}
+
+function selectView(option: View) {
+  view.value = option
+  void revealBoard()
+}
+
+async function toggleZoom() {
+  zoom.value = zoom.value > 1 ? 1 : 2
+  await nextTick()
+  const stage = frame.value?.parentElement
+  if (stage) stage.scrollTo((stage.scrollWidth - stage.clientWidth) / 2, (stage.scrollHeight - stage.clientHeight) / 2)
+  void revealBoard()
+}
+
+function orbitKey(event: KeyboardEvent) {
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home'].includes(event.key)) return
+  event.preventDefault()
+  if (event.key === 'Home') return resetView()
+  const step = event.shiftKey ? 15 : 5
+  setAngle(tilt.value + (event.key === 'ArrowUp' ? step : event.key === 'ArrowDown' ? -step : 0),
+    rotation.value - (event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0))
+}
+
+function resetView() {
+  setAngle(initialAngle.tilt, initialAngle.rotation)
+  zoom.value = 1
+  void revealBoard()
+}
+
+watch(view, () => {
+  cancelOrbit()
+  zoom.value = 1
+  selectedCell.value = null
+  brushTileId.value = null
+  dragSource.value = null
+}, { flush: 'sync' })
+
+async function zoomAtPointer(event: WheelEvent) {
+  // Leave native page zoom, horizontal scrolling and touch layouts alone.
+  if (!event.deltaY || event.ctrlKey || event.metaKey || event.shiftKey
+    || !window.matchMedia('(min-width: 960px) and (any-pointer: fine)').matches) return
+  const board = frame.value
+  if (!board) return
+  event.preventDefault()
+  const stage = event.currentTarget as HTMLElement
+  const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
+    : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? stage.clientHeight : 1
+  const factor = Math.exp(-event.deltaY * unit / 600)
+  const next = Math.min(5, Math.max(1, zoom.value * factor))
+  if (next === zoom.value) return
+
+  const before = board.getBoundingClientRect()
+  const x = (event.clientX - before.left) / before.width
+  const y = (event.clientY - before.top) / before.height
+  zoom.value = next
+  await nextTick()
+  const after = board.getBoundingClientRect()
+  stage.scrollBy(after.left + x * after.width - event.clientX, after.top + y * after.height - event.clientY)
+}
+
 const grout = ref(saved.grout)
 const keepTiles = ref(false)
 const rows = ref(saved.rows)
@@ -232,7 +371,6 @@ const applyColourDirection = ref(saved.mode === 'colour')
 const designs = ref(saved.designs)
 const applyDiversity = ref(saved.mode === 'diversity')
 const showTileMetadata = ref(false)
-const selectedTileId = ref<string | null>(inventory.find((tile) => tile.good > 0)?.id ?? null)
 const brushTileId = ref<string | null>(null)
 const selectedCell = ref<number | null>(null)
 const dragSource = ref<{ type: 'inventory'; tileId: string } | { type: 'grid'; index: number } | null>(null)
@@ -265,10 +403,11 @@ const extent = (count: number) => count * 200 + (count - 1) * grout.value
 const boardWidth = computed(() => extent(columns.value))
 const boardHeight = computed(() => extent(rows.value))
 const jointCentre = (index: number) => index * (200 + grout.value) - grout.value / 2
+const projection = computed(() => projectBoard(boardWidth.value, boardHeight.value, view.value, tilt.value, rotation.value))
 const boardStyle = computed(() => ({
-  '--columns': columns.value, '--rows': rows.value,
-  '--aspect': boardWidth.value / boardHeight.value,
-  '--grid-max-width': `${78 * boardWidth.value / boardHeight.value}vh`,
+  '--columns': columns.value, '--rows': rows.value, '--zoom': zoom.value,
+  '--aspect': projection.value.aspect,
+  '--grid-max-width': `${78 * projection.value.aspect}vh`,
   '--half-joint-x': `${50 * grout.value / boardWidth.value}%`,
   '--half-joint-y': `${50 * grout.value / boardHeight.value}%`,
 }))
@@ -346,6 +485,8 @@ const idea = computed(() => ideas.value[ideaIndex.value])
 const activeCell = computed(() => selectedCell.value !== null && cells.value[selectedCell.value]?.tileId
   ? tileById.get(cells.value[selectedCell.value].tileId!) : null)
 
+const selectedTileId = computed(() => brushTileId.value ?? activeCell.value?.id)
+
 function acceptIdea() {
   const move = idea.value
   if (!move || cells.value[move.index].tileId || !remaining(move.tile)) return
@@ -380,7 +521,7 @@ function preserveGrid(newRows: number, newColumns: number, previousRows: number,
 }
 
 watch([rows, columns], ([height, width], [oldHeight, oldWidth]) => {
-  zoomed.value = false
+  zoom.value = 1
   selectedCell.value = null
   if (keepTiles.value) {
     preserveGrid(height, width, oldHeight, oldWidth)
@@ -410,42 +551,49 @@ const snapshot = computed(() => encodeComposition({
     ? { mode: 'diversity', designs: Math.min(applied.value.designs, designLimit.value) } : applied.value,
 }))
 
-const copied = ref(false)
-let copyTimer: number
-function syncLink(code: string) {
-  if (currentPath() !== code) history.replaceState(history.state, '', code)
+// Keep continuous slider and keyboard input below browser history rate limits.
+// Save the draft independently so a rejected history write never loses an edit.
+let linkTimer: number | undefined
+let lastWrite = -Infinity
+function syncLink(retry = true) {
+  window.clearTimeout(linkTimer)
+  if (invalidLink.value) return
+  const path = viewPath(snapshot.value, view.value, tilt.value, rotation.value)
+  if (currentPath() === path) return
+  try {
+    history.replaceState(history.state, '', path)
+    lastWrite = performance.now()
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === 'SecurityError')) throw error
+    if (retry) linkTimer = window.setTimeout(() => syncLink(false), 1000)
+  }
+}
+
+function scheduleLink() {
+  window.clearTimeout(linkTimer)
+  if (performance.now() - lastWrite >= 350) syncLink()
+  else linkTimer = window.setTimeout(syncLink, 350)
 }
 
 // Opening a shared composition leaves the local draft alone until the first edit.
-syncLink(snapshot.value)
+syncLink()
+onBeforeUnmount(() => window.clearTimeout(linkTimer))
+watch([view, tilt, rotation], scheduleLink)
 watch(snapshot, code => {
-  copied.value = false
   invalidLink.value = false
-  syncLink(code)
   try { localStorage.setItem(STORAGE_KEY, code) } catch { /* Storage may be disabled. */ }
+  scheduleLink()
 }, { flush: 'post' })
-
-async function copyLink() {
-  const url = location.href
-  try {
-    await navigator.clipboard.writeText(url)
-    copied.value = url === location.href
-    window.clearTimeout(copyTimer)
-    copyTimer = window.setTimeout(() => { copied.value = false }, 2500)
-  } catch {
-    window.prompt(t('copyLink'), url)
-  }
-}
 
 watch(applyColourDirection, (enabled) => { if (enabled) applyDiversity.value = false })
 watch(applyDiversity, (enabled) => { if (enabled) applyColourDirection.value = false })
 
-function selectInventory(tile: Tile, activateBrush = true) {
-  selectedTileId.value = tile.id
-  if (activateBrush && remaining(tile) > 0) {
-    brushTileId.value = brushTileId.value === tile.id ? null : tile.id
-    setNotice(brushTileId.value ? 'selected' : 'selectionCancelled', brushTileId.value ? { name: tile.name } : undefined)
-  }
+function selectInventory(tile: Tile) {
+  if (remaining(tile) <= 0) return
+  view.value = 'flat'
+  selectedCell.value = null
+  brushTileId.value = brushTileId.value === tile.id ? null : tile.id
+  setNotice(brushTileId.value ? 'selected' : 'selectionCancelled', brushTileId.value ? { name: tile.name } : undefined)
 }
 
 function placeTile(index: number, tileId: string) {
@@ -455,7 +603,6 @@ function placeTile(index: number, tileId: string) {
   if (current.tileId === tileId) return
   if (remaining(tile) <= 0) { setNotice('noGoodLeft', { name: tile.name }); return }
   cells.value[index] = { tileId, rotation: 0 }
-  selectedTileId.value = tileId
   selectedCell.value = index
   if (!remaining(tile)) brushTileId.value = null
 }
@@ -469,14 +616,20 @@ function quickPlace(tile: Tile) {
 }
 
 function cellClicked(index: number) {
-  if (brushTileId.value) { placeTile(index, brushTileId.value); return }
-  selectedCell.value = index
-  const tileId = cells.value[index]?.tileId
-  if (tileId) selectedTileId.value = tileId
+  if (selectedCell.value === index) {
+    selectedCell.value = null
+    brushTileId.value = null
+    setNotice('selectionCleared')
+  } else if (brushTileId.value) {
+    placeTile(index, brushTileId.value)
+  } else {
+    selectedCell.value = index
+  }
 }
 
 function startInventoryDrag(event: DragEvent, tile: Tile) {
   if (remaining(tile) <= 0) { event.preventDefault(); return }
+  view.value = 'flat'
   dragSource.value = { type: 'inventory', tileId: tile.id }
   event.dataTransfer?.setData('text/plain', tile.id)
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy'
@@ -599,17 +752,7 @@ onMounted(() => {
 <template>
   <div class="app-shell">
     <header class="topbar">
-      <div class="brand">
-        <img class="brand-mark" src="/favicon.svg" alt="" />
-        <div><p class="eyebrow">Espigola</p><h1>{{ t('brandTitle') }}</h1></div>
-      </div>
-      <button class="copy-link" :aria-label="t(copied ? 'copied' : 'copyLink')" @click="copyLink">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path v-if="copied" d="m4 12 5 5L20 6"/>
-          <path v-else d="m10 14 4-4M7 12l-2 2a4 4 0 0 0 6 6l4-4a4 4 0 0 0 0-6M17 12l2-2a4 4 0 0 0-6-6l-4 4a4 4 0 0 0 0 6"/>
-        </svg>
-        <span aria-live="polite">{{ t(copied ? 'copied' : 'copyLink') }}</span>
-      </button>
+      <h1>{{ t('brandTitle') }}</h1>
     </header>
 
     <main class="workspace">
@@ -662,7 +805,14 @@ onMounted(() => {
               {{ t(edgePreview?.count ? 'undoAlign' : 'align') }}
             </button>
             <span v-if="edgePreview" aria-live="polite">{{ edgePreview.count ? t('matched', { count: edgePreview.count, percent: edgePreview.percent }) : t('noMatch') }}</span>
-            <button v-if="Math.max(rows, columns) >= 7" :aria-pressed="zoomed" @click="zoomed = !zoomed">{{ zoomed ? '−' : '+' }} {{ t('zoom') }}</button>
+            <button v-if="Math.max(rows, columns) >= 7 || zoom > 1" :aria-pressed="zoom > 1" @click="toggleZoom">{{ zoom > 1 ? '−' : '+' }} {{ t('zoom') }}</button>
+            <button v-if="view === 'interactive' && zoom > 1" class="pan-toggle" :aria-pressed="pan" @click="pan = !pan">{{ t('pan') }}</button>
+            <button class="dimension-toggle" :disabled="!flat" :aria-pressed="flat && showDimensions" :aria-label="t('dimensions')" :title="t('dimensions')" @click="showDimensions = !showDimensions">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="2" y="7" width="20" height="10" rx="1" />
+                <path d="M6 7v5m4-5v3m4-3v5m4-5v3" />
+              </svg>
+            </button>
           </div>
           <div class="variety">
             <label class="apply-diversity"><input v-model="applyDiversity" type="checkbox" /><span>{{ t('applyDiversity') }}</span></label>
@@ -704,6 +854,17 @@ onMounted(() => {
             </div>
           </div>
           <p class="sr-only" aria-live="polite">{{ noticeText }}</p>
+          <section class="view-controls">
+            <h3 id="perspective-heading">{{ t('viewLabel') }}</h3>
+            <div class="view-picker" role="group" aria-labelledby="perspective-heading">
+              <button v-for="option in views" :key="option" :aria-pressed="view === option" @click="selectView(option)">{{ t(option) }}</button>
+            </div>
+            <div v-if="view === 'interactive'" class="orbit-tools">
+              <span>{{ t('dragView') }}</span>
+              <output ref="angleOutput">{{ formatAngles(rotation, tilt) }}</output>
+              <button :title="t('resetView')" :aria-label="t('resetView')" @click="resetView">↺</button>
+            </div>
+          </section>
           <details class="composition-summary">
             <summary>{{ t('compositionTiles') }}</summary>
             <table v-if="compositionTiles.length">
@@ -735,7 +896,7 @@ onMounted(() => {
               ><i :style="{ background: option.swatch }"></i></button>
             </div>
             <div class="inventory-list" :class="{ compact: !showTileMetadata }">
-              <article v-for="tile in filteredInventory" :key="tile.id" class="inventory-card" :class="{ selected: selectedTileId === tile.id, depleted: remaining(tile) === 0, brushing: brushTileId === tile.id }" :draggable="remaining(tile) > 0" tabindex="0" @dragstart="startInventoryDrag($event, tile)" @click="selectInventory(tile)" @dblclick.stop.prevent="quickPlace(tile)" @keydown.enter="selectInventory(tile)">
+              <article v-for="tile in filteredInventory" :key="tile.id" class="inventory-card" :class="{ selected: selectedTileId === tile.id, depleted: remaining(tile) === 0, brushing: brushTileId === tile.id }" :draggable="remaining(tile) > 0" tabindex="0" @dragstart="startInventoryDrag($event, tile)" @dragend="dragSource = null" @click="selectInventory(tile)" @dblclick.stop.prevent="quickPlace(tile)" @keydown.enter="selectInventory(tile)">
                 <div class="tile-thumb"><img v-if="tileImage(tile)" :src="tileImage(tile)!" :alt="tile.name" loading="lazy" draggable="false" /><span v-else>{{ tile.name.charAt(0) }}</span><b v-if="brushTileId === tile.id" class="brush-dot" :title="t('selectedToPlace')"></b></div>
                 <div class="card-copy">
                   <div class="card-title"><h3>{{ tile.name }}</h3><span v-if="showTileMetadata">{{ remaining(tile) }}/{{ tile.good }}</span></div>
@@ -750,15 +911,15 @@ onMounted(() => {
       </div>
 
       <section class="detail-panel">
-        <div class="mosaic-stage" :class="{ zoomed }">
-          <div class="mosaic-frame" :style="boardStyle">
-            <div class="measure measure-top"><span>{{ numberFormatter.format(boardWidth / 10) }} cm</span></div>
-            <div class="measure measure-side"><span>{{ numberFormatter.format(boardHeight / 10) }} cm</span></div>
-            <div class="tile-surface">
+        <div class="mosaic-stage" :class="{ zoomed: zoom > 1, measured: flat && showDimensions, projected: !flat, interactive: view === 'interactive' }" @wheel="zoomAtPointer">
+          <div ref="frame" class="mosaic-frame" :style="boardStyle">
+            <div v-if="flat && showDimensions" class="measure measure-top"><span>{{ numberFormatter.format(boardWidth / 10) }} cm</span></div>
+            <div v-if="flat && showDimensions" class="measure measure-side"><span>{{ numberFormatter.format(boardHeight / 10) }} cm</span></div>
+            <div ref="surface" class="tile-surface" :style="projection.style" :inert="!flat">
               <div class="mosaic-grid" @dragend="dragSource = null">
-                <button v-for="(cell, index) in cells" :key="index" class="mosaic-cell" :class="{ occupied: cell.tileId, selected: selectedCell === index, suggested: idea?.index === index, rotating: rotatingCells.has(index) }" :draggable="Boolean(cell.tileId)" :aria-label="cellLabel(cell, index)" @click="cellClicked(index)" @dragstart="startCellDrag($event, index)" @dragover.prevent @drop.prevent="dropOnCell(index)">
+                <button v-for="(cell, index) in cells" :key="index" class="mosaic-cell" :aria-pressed="selectedCell === index" :class="{ occupied: cell.tileId, selected: selectedCell === index, suggested: flat && idea?.index === index, rotating: rotatingCells.has(index) }" :draggable="Boolean(cell.tileId)" :aria-label="cellLabel(cell, index)" @click="cellClicked(index)" @dragstart="startCellDrag($event, index)" @dragover.prevent @drop.prevent="dropOnCell(index)">
                   <img v-if="cell.tileId && imageForCell(cell)" :src="imageForCell(cell)!" :alt="tileById.get(cell.tileId)?.name" :style="{ transform: `rotate(${cell.rotation}deg)` }" draggable="false" />
-                  <img v-else-if="idea?.index === index && tileImage(idea.tile)" class="preview" alt="" :src="tileImage(idea.tile)!" :style="{ transform: `rotate(${idea.rotation}deg)` }" />
+                  <img v-else-if="flat && idea?.index === index && tileImage(idea.tile)" class="preview" alt="" :src="tileImage(idea.tile)!" :style="{ transform: `rotate(${idea.rotation}deg)` }" />
                   <span v-else class="cell-number">{{ index + 1 }}</span>
                   <span v-if="cell.tileId" class="cell-tools" @dblclick.stop.prevent><i :title="t('rotate')" @click.stop="rotateCell(index)">↻</i><i :title="t('remove')" @click.stop="clearCell(index)">×</i></span>
                 </button>
@@ -769,6 +930,8 @@ onMounted(() => {
                 <line v-for="i in rows - 1" :key="`y${i}`" :y1="jointCentre(i)" :y2="jointCentre(i)" x1="0" :x2="boardWidth" />
               </svg>
             </div>
+            <div v-if="view === 'interactive'" class="orbit" :class="{ panning: pan && zoom > 1 }" tabindex="0" role="group" :aria-label="t('dragView')"
+              @pointerdown="startOrbit" @pointermove="orbit" @pointerup="endOrbit" @pointercancel="endOrbit" @lostpointercapture="endOrbit" @keydown="orbitKey" />
           </div>
         </div>
         <div class="board-tools">
@@ -782,7 +945,7 @@ onMounted(() => {
             <button @click="rotateCell(selectedCell)">↻ {{ t('rotate') }}</button>
             <button @click="clearCell(selectedCell)">× {{ t('remove') }}</button>
           </div>
-          <div v-if="idea" class="tool-row tip" aria-live="polite">
+          <div v-if="flat && idea" class="tool-row tip" aria-live="polite">
             <img v-if="tileImage(idea.tile)" :src="tileImage(idea.tile)!" alt="" :style="{ transform: `rotate(${idea.rotation}deg)` }" />
             <span><strong>{{ t(idea.reason) }}</strong><br>{{ idea.tile.name }} · {{ t('location', { r: Math.floor(idea.index / columns) + 1, c: idea.index % columns + 1 }) }} · {{ idea.rotation }}°</span>
             <button v-if="ideas.length > 1" :aria-label="t('another')" :title="t('another')" @click="ideaIndex = (ideaIndex + 1) % ideas.length">⟳</button>
