@@ -11,6 +11,7 @@ type ColorFilter = 'all' | PaletteColor
 
 const messages = {
   en: {
+    automatic: 'Automatic',
     styleLabel: 'Smart style',
     cycle: 'Next',
     waves: 'Waves',
@@ -60,6 +61,7 @@ const messages = {
     tileName: 'Tile', quantity: 'Count', boxes: 'Boxes',
   },
   fr: {
+    automatic: 'Automatique',
     styleLabel: 'Style intelligent',
     cycle: 'Suivant',
     waves: 'Vagues',
@@ -109,6 +111,7 @@ const messages = {
     tileName: 'Carreau', quantity: 'Qté', boxes: 'Caisses',
   },
   es: {
+    automatic: 'Automática',
     styleLabel: 'Estilo inteligente',
     cycle: 'Siguiente',
     waves: 'Ondas',
@@ -223,7 +226,7 @@ const secondaryPaletteColor = ref<PaletteColor>('neutral')
 const dominance = ref(60)
 const applyColourDirection = ref(false)
 const diversity = ref(25)
-const applyDiversity = ref(true)
+const applyDiversity = ref(false)
 const showTileMetadata = ref(false)
 const selectedTileId = ref<string | null>(inventory.find((tile) => tile.good > 0)?.id ?? null)
 const brushTileId = ref<string | null>(null)
@@ -235,6 +238,7 @@ const isAnalysing = ref(false)
 const analysisProgress = ref({ done: 0, total: 0 })
 const features = ref<Record<string, ImageFeatures>>({})
 const smartVariation = ref(0)
+const styleRuns = new Map<Pattern, number>()
 const smartStyle = ref<Pattern | 'cycle'>('cycle')
 const nextStyle = computed(() => smartStyle.value === 'cycle'
   ? patterns[smartVariation.value % patterns.length] : smartStyle.value)
@@ -491,8 +495,10 @@ async function smartArrangement() {
     features.value = await ensureFeatures()
     selectedCell.value = null
     const pattern = nextStyle.value
+    const run = styleRuns.get(pattern) ?? 0
+    cells.value = createSmartArrangement(inventory, features.value, rows.value, columns.value, run, applyColourDirection.value ? colourDirection.value : undefined, applyDiversity.value ? diversity.value : undefined, pattern)
+    styleRuns.set(pattern, run + 1)
     smartVariation.value += 1
-    cells.value = createSmartArrangement(inventory, features.value, rows.value, columns.value, smartVariation.value, applyColourDirection.value ? colourDirection.value : undefined, applyDiversity.value ? diversity.value : 25, pattern)
     brushTileId.value = null; setNotice('smartDone')
   } catch { setNotice('smartFailed') }
   finally { isAnalysing.value = false }
@@ -565,7 +571,7 @@ onMounted(() => {
               <span v-if="mix.other"> · {{ t('other') }} {{ mix.other }}</span>
               <strong v-if="mix.limited">{{ t('limited') }}</strong>
             </div>
-          <label class="diversity-control"><span>{{ t('diversity') }}</span><input v-model.number="diversity" type="range" min="10" max="100" step="5" /><output>{{ t('diversityValue', { value: diversity, count: diversityTarget }) }}</output></label>
+          <label class="diversity-control"><span>{{ t('diversity') }}</span><input v-model.number="diversity" @input="applyDiversity = !applyColourDirection" type="range" min="10" max="100" step="5" /><output>{{ applyDiversity ? t('diversityValue', { value: diversity, count: diversityTarget }) : t('automatic') }}</output></label>
           <label class="apply-diversity"><input v-model="applyDiversity" type="checkbox" /><span>{{ t('applyDiversity') }}</span></label>
           <section class="colour-direction" :aria-label="t('colourDirection')">
             <div class="colour-direction-heading"><h3>{{ t('colourDirection') }}</h3><output>{{ paletteLabel(dominantPaletteColor) }} {{ dominance }}% · {{ paletteLabel(secondaryPaletteColor) }} {{ 100 - dominance }}%</output></div>
