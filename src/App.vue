@@ -12,6 +12,7 @@ type ColorFilter = 'all' | PaletteColor
 
 const messages = {
   en: {
+    eclipse: 'Eclipse', tartan: 'Tartan', meander: 'Meander', atelier: 'Atelier', dunes: 'Dunes',
     windmill: 'Windmill', scallops: 'Scallops', hourglass: 'Hourglass', syncopation: 'Syncopation', portals: 'Portals',
     joinEdges: 'Continue the drawing',
     spiral: 'Spiral', arcade: 'Arcade', fault: 'Fault line', align: 'Match edges', undoAlign: 'Undo matching', noMatch: 'No closer match found', matched: '{count} rotations · {percent}% lower mismatch',
@@ -64,6 +65,7 @@ const messages = {
     tileName: 'Tile', quantity: 'Count', boxes: 'Boxes',
   },
   fr: {
+    eclipse: 'Éclipse', tartan: 'Tartan', meander: 'Méandre', atelier: 'Atelier', dunes: 'Dunes',
     windmill: 'Moulin', scallops: 'Écailles', hourglass: 'Sablier', syncopation: 'Syncope', portals: 'Portails',
     joinEdges: 'Prolongez le dessin',
     spiral: 'Spirale', arcade: 'Arcades', fault: 'Faille', align: 'Raccorder les bords', undoAlign: 'Annuler les raccords', noMatch: 'Aucun meilleur raccord', matched: '{count} rotations · écart réduit de {percent} %',
@@ -116,6 +118,7 @@ const messages = {
     tileName: 'Carreau', quantity: 'Qté', boxes: 'Caisses',
   },
   es: {
+    eclipse: 'Eclipse', tartan: 'Tartán', meander: 'Meandro', atelier: 'Taller', dunes: 'Dunas',
     windmill: 'Molino', scallops: 'Escamas', hourglass: 'Reloj de arena', syncopation: 'Síncopa', portals: 'Portales',
     joinEdges: 'Continúa el dibujo',
     spiral: 'Espiral', arcade: 'Arcada', fault: 'Falla', align: 'Ajustar bordes', undoAlign: 'Deshacer ajuste', noMatch: 'No se encontró un ajuste mejor', matched: '{count} giros · diferencia reducida un {percent} %',

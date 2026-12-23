@@ -2,12 +2,18 @@ import type { Cell, ImageFeatures, Tile } from './types'
 import type { ColourDirection } from './smart'
 
 export const patterns = ['waves', 'weave', 'patchwork', 'gradient', 'frames', 'diamonds', 'cross', 'spiral', 'arcade', 'fault',
-  'windmill', 'scallops', 'hourglass', 'syncopation', 'portals'] as const
+  'windmill', 'scallops', 'hourglass', 'syncopation', 'portals',
+  'eclipse', 'tartan', 'meander', 'atelier', 'dunes'] as const
 export type Pattern = typeof patterns[number]
 
 // Inventory numbers in role order. The first is the field. The next ones
 // describe the line, corners or smaller motifs specific to that layout.
 const schemes = {
+  eclipse: [[28, 3, 5], [21, 10, 30], [5, 39, 3], [30, 13, 21], [10, 28, 5]],
+  tartan: [[5, 18, 63], [21, 13, 2], [28, 18, 35], [3, 13, 7], [30, 18, 34]],
+  meander: [[5, 3], [21, 18], [3, 10], [30, 28], [5, 39]],
+  atelier: [[3, 18, 4, 21, 16], [5, 13, 31, 28, 35], [21, 18, 10, 3, 2], [30, 28, 32, 5, 15], [10, 18, 39, 30, 63]],
+  dunes: [[21, 10, 3, 2], [5, 21, 30, 16], [28, 3, 10, 20], [13, 10, 21, 35], [5, 28, 21, 7]],
   windmill: [[28, 3, 2], [21, 10, 7], [5, 28, 63], [30, 13, 35], [5, 21, 20]],
   scallops: [[5, 31], [21, 5], [30, 21], [5, 3], [21, 28]],
   hourglass: [[21, 3, 34], [28, 5, 35], [10, 30, 2], [5, 13, 20], [3, 28, 7]],
@@ -53,6 +59,66 @@ function layout(rows: number, columns: number, pattern: Pattern, variation: numb
     const center = Math.max(Math.abs(dx), Math.abs(dy)) <= 1
 
     switch (pattern) {
+      case 'eclipse': {
+        // Two displaced discs. The exposed crescent swaps sides with each phase.
+        const nx = dx / columns, ny = dy / rows
+        const shift = mirror ? .44 : -.44
+        const disc = nx * nx + ny * ny <= .86
+        const shadow = (nx - shift) ** 2 + (ny + shift / 2) ** 2 <= .63
+        add(!disc ? 0 : shadow ? 2 : 1, block, index, disc && !shadow ? quadrant : pinwheel)
+        break
+      }
+      case 'tartan': {
+        // Stripes share a pigment but turn at right angles. The intersections
+        // get a separate design, like a darker overprint on cloth.
+        const warp = (x + 2 + variation) % 3 === 0
+        const weft = (y + 2 + Math.floor(variation / 2)) % 3 === 0
+        const role = Number(warp) + Number(weft)
+        add(role, role === 1 ? (warp ? x : columns + y) : block, index,
+          role === 2 ? quadrant : warp ? 1 : weft ? 0 : pinwheel)
+        break
+      }
+      case 'meander': {
+        // A continuous square wave turns at alternating shoulders.
+        const inset = Math.floor(rows / 4)
+        const bottom = rows - 1 - inset
+        const period = variation % 2 ? 3 : 2
+        const span = Math.floor(u / period)
+        const bend = u % period === 0 && u > 0
+        const rail = span % 2 ? bottom : inset
+        const ribbon = y === rail || (bend && y >= inset && y <= bottom)
+        const upright = bend && y !== rail
+        const turn = variation % 2 ? Number(upright) : upright ? (y % 2 ? 3 : 1) : x % 2
+        add(Number(ribbon), span, index, ribbon ? turn : pinwheel + 2)
+        break
+      }
+      case 'atelier': {
+        // One full-height mullion and two transoms at different levels.
+        const split = Math.floor(columns * .55)
+        const left = u < split
+        const sill = Math.floor(rows * (left ? .58 : .28))
+        const bar = u === split || y === sill
+        const pane = left ? (y < sill ? 0 : 2) : (y < sill ? 4 : 3)
+        const divider = mirror ? columns - 1 - split : split
+        const localX = x > divider ? (x - divider - 1) % 2 : x % 2
+        const localY = (y < sill ? y : y - sill - 1) % 2
+        add(bar ? 1 : pane, block, index, bar ? Number(u === split) : localY ? 3 - localX : localX)
+        break
+      }
+      case 'dunes': {
+        // Two independent ridges and a four-piece sun above the horizon.
+        const phase = 2 * Math.PI * (u + .5) / columns
+        const ridge = Math.round(rows * (.48 + .16 * Math.cos(phase)))
+        const foreground = Math.round(rows * (.79 + .1 * Math.sin(phase)))
+        const sunX = Math.max(0, Math.round(columns * .2 - 1))
+        const sunY = Math.max(0, Math.round(rows * .24 - 1))
+        const sun = u >= sunX && u < sunX + 2 && y >= sunY && y < sunY + 2 && rows >= 4 && columns >= 2
+        const right = Number(mirror ? u === sunX : u !== sunX)
+        const layer = y < ridge ? 0 : y < foreground ? 1 : 2
+        add(sun ? 3 : layer, sun ? 0 : block, index,
+          sun ? (y === sunY ? right : 3 - right) + 2 : layer === 1 ? Number(x < columns / 2) : pinwheel + 2)
+        break
+      }
       case 'windmill': {
         // Turn the same triangular sail through the four quadrants.
         const rise = Math.abs(dy) * columns

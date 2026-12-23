@@ -65,3 +65,24 @@ test('windmill repeats its sails by quarter turns and portals leave the bottom o
   assert.equal(distinct(arch.slice(0, 6)), 1)
   assert.equal(distinct(arch.slice(-6)), 3)
 })
+
+test('the five new layouts preserve their defining shapes on the default board', () => {
+  const panel = style => {
+    const cells = generate(style)
+    return (x, y) => cells[y * 6 + x].tileId
+  }
+  const eclipse = panel('eclipse')
+  assert.equal(eclipse(0, 0), eclipse(5, 5))
+  assert.notEqual(eclipse(0, 2), eclipse(5, 2))
+  const tartan = panel('tartan')
+  assert.equal(tartan(1, 1), tartan(4, 4))
+  assert.equal(tartan(1, 0), tartan(0, 1))
+  assert.notEqual(tartan(1, 1), tartan(1, 0))
+  const ribbon = panel('meander')
+  for (let y = 1; y <= 4; y++) assert.equal(ribbon(1, y), ribbon(3, y))
+  const atelier = panel('atelier')
+  assert.equal(new Set([atelier(0, 0), atelier(5, 0), atelier(0, 5), atelier(5, 5)]).size, 4)
+  const dunes = panel('dunes')
+  assert.equal(dunes(4, 0), dunes(5, 1))
+  assert.notEqual(dunes(4, 0), dunes(0, 0))
+})

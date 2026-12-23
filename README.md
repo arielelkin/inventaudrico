@@ -37,6 +37,9 @@ El navegador analiza el color, la luminosidad, la simetría y los bordes de las 
 - **Molino** gira cuatro aspas alrededor de un eje. **Escamas** alterna hileras de semicírculos desplazadas una casilla.
 - **Reloj de arena** une dos triángulos escalonados. **Síncopa** alterna barras de distintas longitudes con una pieza de acento en cada extremo interior.
 - **Portales** encaja marcos de tres lados y deja abierto el paso por el cuarto.
+- **Eclipse** superpone dos discos para formar una media luna. **Tartán** marca los cruces de las bandas con una baldosa de acento.
+- **Meandro** traza una cinta con giros en ángulo recto. **Taller** reparte cuatro paneles desiguales a ambos lados de un eje vertical.
+- **Dunas** superpone dos crestas escalonadas bajo un sol de cuatro baldosas.
 
 Por defecto, el generador elige un motivo para cada parte del dibujo (fondo, franjas, esquinas o centro) y lo repite mientras haya existencias. [Comparación visual de los siete estilos originales antes y después](docs/smart-comparison.jpg).
 
