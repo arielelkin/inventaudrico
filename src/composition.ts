@@ -1,12 +1,21 @@
 import type { Cell, ImageFeatures, Tile } from './types'
 import type { ColourDirection } from './smart'
 
-export const patterns = ['waves', 'weave', 'patchwork', 'gradient', 'frames', 'diamonds', 'cross'] as const
+export const patterns = ['waves', 'weave', 'patchwork', 'gradient', 'frames', 'diamonds', 'cross', 'spiral', 'arcade', 'fault',
+  'windmill', 'scallops', 'hourglass', 'syncopation', 'portals'] as const
 export type Pattern = typeof patterns[number]
 
 // Inventory numbers in role order. The first is the field. The next ones
 // describe the line, corners or smaller motifs specific to that layout.
 const schemes = {
+  windmill: [[28, 3, 2], [21, 10, 7], [5, 28, 63], [30, 13, 35], [5, 21, 20]],
+  scallops: [[5, 31], [21, 5], [30, 21], [5, 3], [21, 28]],
+  hourglass: [[21, 3, 34], [28, 5, 35], [10, 30, 2], [5, 13, 20], [3, 28, 7]],
+  syncopation: [[18, 3, 16], [13, 21, 62], [28, 10, 39], [21, 5, 44], [30, 13, 32]],
+  portals: [[3, 18, 5], [21, 10, 16], [30, 13, 31], [28, 39, 3], [5, 18, 32]],
+  spiral: [[18, 3], [10, 21], [13, 30], [39, 5], [28, 3]],
+  arcade: [[18, 5, 39], [13, 21, 10], [39, 3, 28], [28, 31, 32], [10, 4, 18]],
+  fault: [[5, 21, 39], [3, 28, 18], [21, 30, 10], [13, 10, 62], [28, 5, 12]],
   waves: [[13, 3, 10], [5, 39], [21, 10], [3, 28], [5, 3]],
   weave: [[3, 10], [18, 28], [5, 13], [13, 21], [10, 28]],
   patchwork: [[5, 3, 32], [3, 10, 7], [21, 30, 2], [28, 5, 35], [5, 31, 15]],
@@ -44,6 +53,81 @@ function layout(rows: number, columns: number, pattern: Pattern, variation: numb
     const center = Math.max(Math.abs(dx), Math.abs(dy)) <= 1
 
     switch (pattern) {
+      case 'windmill': {
+        // Turn the same triangular sail through the four quadrants.
+        const rise = Math.abs(dy) * columns
+        const run = Math.abs(dx) * rows
+        const blade = quadrant % 2 ? run >= rise : rise >= run
+        const sail = blade === mirror
+        add(center ? 2 : Number(sail), quadrant, index, center ? quadrant + 2 : quadrant + Number(sail))
+        break
+      }
+      case 'scallops': {
+        // Stagger semicircles by half a repeat on each course.
+        const pair = x + (y + variation) % 2
+        const band = (y + Math.floor(variation / 2)) % 3
+        add(Number(band === 1), y * columns + Math.floor(pair / 2), index, pair % 2 + 2)
+        break
+      }
+      case 'hourglass': {
+        const upright = Math.abs(dy) * columns >= Math.abs(dx) * rows
+        const cone = upright === mirror
+        add(center ? 2 : Number(cone), Math.min(index, capacity - 1 - index), index,
+          center ? quadrant : quadrant + Number(!upright))
+        break
+      }
+      case 'syncopation': {
+        // Short and long bars enter from opposite edges. A single tile caps each one.
+        const rhythm = [2, 4, 1, 3, 4, 2, 5]
+        const length = Math.floor(rows * rhythm[(x + variation) % rhythm.length] / 6)
+        const depth = (x + variation) % 2 ? rows - 1 - y : y
+        add(depth === length ? 2 : Number(depth < length), x, index,
+          depth === length ? x % 2 : depth < length ? 1 + (x % 2) * 2 : 1)
+        break
+      }
+      case 'portals': {
+        // Three-sided frames open onto the bottom or side of the panel.
+        const sideways = variation % 2 === 1
+        const across = sideways ? y : x
+        const width = sideways ? rows : columns
+        const depth = sideways ? columns - 1 - x : y
+        const jamb = Math.min(across, width - 1 - across)
+        const arch = Math.min(jamb, depth)
+        const role = arch === Math.floor((width - 1) / 2) ? 2 : arch % 2
+        const turn = depth < jamb ? 0 : across * 2 < width ? 3 : 1
+        add(role, arch, index, role === 2 ? pinwheel : turn + Number(sideways))
+        break
+      }
+      case 'spiral': {
+        // Break successive rings one cell below their top left corners
+        // and bridge to the next ring, making a single winding path.
+        const sx = variation % 2 ? columns - 1 - x : x
+        const sy = variation % 4 >= 2 ? rows - 1 - y : y
+        const bridge = sy === sx + 1 && sx < columns - 1 - sx && sy < rows - 1 - sx
+        const path = (edge + Number(bridge)) % 2 === 0
+        const side = y === edge ? 0 : x === columns - 1 - edge ? 1 : y === rows - 1 - edge ? 2 : 3
+        add(Number(path), edge, index, bridge ? 0 : side)
+        break
+      }
+      case 'arcade': {
+        // Pairs of upright shafts carry four-tile capitals at alternating heights.
+        const top = rows >= 5 && (bx + variation) % 2 === 0 ? 1 : 0
+        const height = y - top
+        const role = height < 0 || y === rows - 1 ? 2 : height < 2 ? 1 : 0
+        const turn = role === 1 ? (height ? 3 - x % 2 : x % 2) + 2
+          : role === 0 ? (x % 2 ? 1 : 3) : x % 2
+        add(role, bx, index, turn)
+        break
+      }
+      case 'fault': {
+        // Two offset fields divided by a single stepped seam.
+        const fraction = (y + .5) / rows
+        const cut = Math.floor(columns * (variation % 3 ? .81 - .62 * fraction : 1 - fraction))
+        const role = u === cut ? 2 : u < cut ? 0 : 1
+        const turn = role === 2 ? Number(mirror) : (y + role) % 2 ? 3 - x % 2 : x % 2
+        add(role, role === 2 ? y : block, index, turn)
+        break
+      }
       case 'waves': {
         if (variation % schemes.waves.length === 0) {
           const pivot = Math.floor((columns - 1) / 2)

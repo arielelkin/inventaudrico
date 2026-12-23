@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { matchEdges } from './edges'
 import { inventory, tileById, tileImage, totals } from './data/inventory'
 import { motifColors, type PaletteColor } from './data/palette'
 import { patterns, type Pattern, suggestMoves, analyseInventory, createSmartArrangement } from './smart'
@@ -11,6 +12,9 @@ type ColorFilter = 'all' | PaletteColor
 
 const messages = {
   en: {
+    windmill: 'Windmill', scallops: 'Scallops', hourglass: 'Hourglass', syncopation: 'Syncopation', portals: 'Portals',
+    joinEdges: 'Continue the drawing',
+    spiral: 'Spiral', arcade: 'Arcade', fault: 'Fault line', align: 'Match edges', undoAlign: 'Undo matching', noMatch: 'No closer match found', matched: '{count} rotations · {percent}% lower mismatch',
     automatic: 'Automatic',
     styleLabel: 'Style',
     previousStyle: 'Previous style', nextStyle: 'Next style',
@@ -60,6 +64,9 @@ const messages = {
     tileName: 'Tile', quantity: 'Count', boxes: 'Boxes',
   },
   fr: {
+    windmill: 'Moulin', scallops: 'Écailles', hourglass: 'Sablier', syncopation: 'Syncope', portals: 'Portails',
+    joinEdges: 'Prolongez le dessin',
+    spiral: 'Spirale', arcade: 'Arcades', fault: 'Faille', align: 'Raccorder les bords', undoAlign: 'Annuler les raccords', noMatch: 'Aucun meilleur raccord', matched: '{count} rotations · écart réduit de {percent} %',
     automatic: 'Automatique',
     styleLabel: 'Style',
     previousStyle: 'Style précédent', nextStyle: 'Style suivant',
@@ -109,6 +116,9 @@ const messages = {
     tileName: 'Carreau', quantity: 'Qté', boxes: 'Caisses',
   },
   es: {
+    windmill: 'Molino', scallops: 'Escamas', hourglass: 'Reloj de arena', syncopation: 'Síncopa', portals: 'Portales',
+    joinEdges: 'Continúa el dibujo',
+    spiral: 'Espiral', arcade: 'Arcada', fault: 'Falla', align: 'Ajustar bordes', undoAlign: 'Deshacer ajuste', noMatch: 'No se encontró un ajuste mejor', matched: '{count} giros · diferencia reducida un {percent} %',
     automatic: 'Automática',
     styleLabel: 'Estilo',
     previousStyle: 'Estilo anterior', nextStyle: 'Estilo siguiente',
@@ -183,9 +193,11 @@ const STORAGE_KEY = 'mosaic-workbench-v1'
 
 function emptyCell(): Cell { return { tileId: null, rotation: 0 } }
 
+type EdgePreview = { rotations: number[]; count: number; percent: number }
+
 function initialState() {
   // Four rosettes inside a striped border with checkerboard corners.
-  const fallback = { style: 'frames' as Pattern, rows: 6, columns: 6, cells: Array.from({ length: 36 }, (_, i) => {
+  const fallback = { match: null, style: 'frames' as Pattern, rows: 6, columns: 6, cells: Array.from({ length: 36 }, (_, i) => {
     const x = i % 6, y = Math.floor(i / 6)
     const side = x === 0 || x === 5
     const end = y === 0 || y === 5
@@ -194,7 +206,7 @@ function initialState() {
     return { tileId: 'tile-005', rotation: y % 2 ? (x % 2 ? 0 : 90) : (x % 2 ? 270 : 180) }
   }) }
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '') as { rows: number; columns: number; cells: Cell[]; style?: Pattern }
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '') as { rows: number; columns: number; cells: Cell[]; style?: Pattern; match?: EdgePreview }
     const validSize = (value: number) => Number.isInteger(value) && value >= MIN_SIZE && value <= MAX_SIZE
     if (!validSize(saved.rows) || !validSize(saved.columns) || saved.cells.length !== saved.rows * saved.columns) return fallback
     const counts = new Map<string, number>()
@@ -207,7 +219,11 @@ function initialState() {
       return { tileId: tile.id, rotation: Number.isFinite(cell.rotation) ? cell.rotation : 0 }
     })
     const style = saved.style && patterns.includes(saved.style) ? saved.style : fallback.style
-    return { rows: saved.rows, columns: saved.columns, cells, style }
+    const previous = saved.match
+    const match = previous && Array.isArray(previous.rotations) && previous.rotations.length === cells.length
+      && previous.rotations.every(Number.isFinite) && Number.isFinite(previous.percent) && previous.count > 0
+      ? previous : null
+    return { rows: saved.rows, columns: saved.columns, cells, style, match }
   } catch { return fallback }
 }
 
@@ -216,6 +232,9 @@ const zoomed = ref(false)
 const rows = ref(saved.rows)
 const columns = ref(saved.columns)
 const cells = ref<Cell[]>(saved.cells)
+const edgePreview = ref<EdgePreview | null>(saved.match)
+// Every edit ends the comparison. A match sets the new snapshot after applying its turns.
+watch(cells, () => { edgePreview.value = null }, { deep: true, flush: 'sync' })
 const search = ref('')
 const stockFilter = ref<'available' | 'all' | 'unavailable'>('available')
 const colorFilter = ref<ColorFilter>('all')
@@ -234,7 +253,7 @@ const rotatingCells = ref(new Set<number>())
 const rotationTimers = new Map<number, number>()
 const isAnalysing = ref(false)
 const analysisProgress = ref({ done: 0, total: 0 })
-const features = ref<Record<string, ImageFeatures>>({})
+const features = shallowRef<Record<string, ImageFeatures>>({})
 const styleRuns = new Map<Pattern, number>()
 const smartStyle = ref<Pattern>(saved.style)
 const notice = ref<{ key: MessageKey; values?: Record<string, string | number> }>({ key: 'instruction' })
@@ -386,7 +405,12 @@ watch([rows, columns], ([newRows, newColumns]) => {
   if (newRows !== safeRows || newColumns !== safeColumns) { rows.value = safeRows; columns.value = safeColumns; return }
   resizeGrid(safeRows, safeColumns)
 })
-watch([rows, columns, cells, smartStyle], () => localStorage.setItem(STORAGE_KEY, JSON.stringify({ rows: rows.value, columns: columns.value, cells: cells.value, style: smartStyle.value })), { deep: true })
+watch([rows, columns, cells, smartStyle, edgePreview], () => {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({
+    rows: rows.value, columns: columns.value, cells: cells.value, style: smartStyle.value,
+    match: edgePreview.value?.count ? edgePreview.value : undefined,
+  }))
+}, { deep: true })
 watch(applyColourDirection, (enabled) => { if (enabled) applyDiversity.value = false })
 watch(applyDiversity, (enabled) => { if (enabled) applyColourDirection.value = false })
 
@@ -510,6 +534,22 @@ async function generateComposition(random = false) {
     setNotice(random ? 'randomDone' : 'smartDone')
   } catch { setNotice('smartFailed') }
   finally { isAnalysing.value = false }
+}
+
+function toggleEdges() {
+  const prior = edgePreview.value
+  if (prior?.count) {
+    cells.value = cells.value.map((cell, i) => ({ ...cell, rotation: prior.rotations[i] }))
+    return
+  }
+  const rotations = cells.value.map(cell => cell.rotation)
+  const result = matchEdges(cells.value, columns.value, features.value)
+  const count = result.cells.filter((cell, i) => cell.rotation !== rotations[i]).length
+  if (count) cells.value = result.cells
+  edgePreview.value = {
+    rotations, count,
+    percent: result.before ? Math.round((1 - result.after / result.before) * 100) : 0,
+  }
 }
 
 function imageForCell(cell: Cell) { const tile = cell.tileId ? tileById.get(cell.tileId) : null; return tile ? tileImage(tile) : null }
@@ -662,7 +702,13 @@ onMounted(() => {
           </div>
         </div>
         <div class="board-tools">
-          <button v-if="Math.max(rows, columns) >= 7" class="zoom" :aria-pressed="zoomed" @click="zoomed = !zoomed">{{ zoomed ? '−' : '+' }} {{ t('zoom') }}</button>
+          <div class="edge-tools">
+            <button v-if="placed > 1" :disabled="(!colorsReady && !edgePreview?.count) || isAnalysing" @click="toggleEdges">
+              {{ t(edgePreview?.count ? 'undoAlign' : 'align') }}
+            </button>
+            <span v-if="edgePreview" aria-live="polite">{{ edgePreview.count ? t('matched', { count: edgePreview.count, percent: edgePreview.percent }) : t('noMatch') }}</span>
+            <button v-if="Math.max(rows, columns) >= 7" :aria-pressed="zoomed" @click="zoomed = !zoomed">{{ zoomed ? '−' : '+' }} {{ t('zoom') }}</button>
+          </div>
           <div v-if="brushTileId" class="tool-row">
             <span>{{ t('selected', { name: tileById.get(brushTileId)!.name }) }}</span>
             <button @click="brushTileId = null">{{ t('cancelSelection') }}</button>

@@ -382,7 +382,9 @@ button { color: inherit; }
 }
 
 @media screen {
-  .zoom { display: block; margin: 6px auto; min-height: 40px; padding: 0 16px; background: var(--paper); border: 1px solid var(--line); border-radius: 5px; cursor: pointer; }
+  .edge-tools { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
+  .edge-tools:empty { display: none; }
+  .edge-tools button { min-height: 44px; padding: 0 16px; background: var(--paper); border: 1px solid var(--line); border-radius: 5px; cursor: pointer; }
   .mosaic-stage.zoomed { display: block; max-height: 60svh; overflow: auto; }
   .zoomed .mosaic-frame { width: calc(60px * var(--columns)); margin: auto; }
 }

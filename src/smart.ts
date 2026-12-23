@@ -1,7 +1,8 @@
+import { joint, readEdges } from './edges'
 import type { Cell, ImageFeatures, Tile } from './types'
 import { tileImage } from './data/inventory'
 
-const CACHE_KEY = 'tile-image-features-v3'
+const CACHE_KEY = 'tile-image-features-v4'
 
 export type ColourDirection = {
   dominantTileIds: Set<string>
@@ -91,25 +92,16 @@ async function extractFeatures(tile: Tile): Promise<ImageFeatures> {
       if (x < size / 2) symmetry += Math.abs(grey[index] - grey[y * size + (size - 1 - x)])
     }
   }
-  // Sample clockwise so rotations only change the side index. Average
-  // short segments to reduce sensitivity to chips and photographic noise.
-  const borders = [0, 1, 2, 3].map(side => Array.from({ length: 8 }, (_, segment) => {
-    let sum = 0
-    for (let x = segment * 4; x < segment * 4 + 4; x++) {
-      const opposite = size - 1 - x
-      const index = [x, x * size + size - 1, (size - 1) * size + opposite, opposite * size][side]
-      sum += grey[index]
-    }
-    return sum / 4
-  }))
   const count = pixels.length / 4
   const hsl = rgbToHsl(red / count, green / count, blue / count)
   const dominantIndex = hueBins.reduce((best, bin, index) => bin.weight > hueBins[best].weight ? index : best, 0)
   const dominantBin = hueBins[dominantIndex]
   const dominantCoverage = Math.min(1, dominantBin.count / (count * 0.08))
   const dominantSaturation = dominantBin.count ? (dominantBin.saturation / dominantBin.count) * dominantCoverage : 0
+  context.drawImage(image, 0, 0, size, size)
+  const profiles = readEdges(context.getImageData(0, 0, size, size).data, size)
   return {
-    borders,
+    profiles,
     hue: dominantSaturation > 0.1 ? (dominantIndex + 0.5) * (360 / hueBins.length) : hsl.hue,
     saturation: Math.max(hsl.saturation, dominantSaturation),
     lightness: hsl.lightness,
@@ -155,7 +147,7 @@ function hueDistance(a: number, b: number) {
 
 export function suggestMoves(cells: Cell[], columns: number, focus: number | null,
   stock: Tile[], features: Record<string, ImageFeatures>) {
-  const moves: { index: number; tile: Tile; rotation: number; reason: 'centre' | 'alternate' | 'balance' | 'turn' | 'echo' | 'contrast' }[] = []
+  const moves: { index: number; tile: Tile; rotation: number; reason: 'centre' | 'alternate' | 'balance' | 'turn' | 'echo' | 'contrast' | 'joinEdges' }[] = []
   const rows = cells.length / columns
   const fixed = focus !== null && !cells[focus]?.tileId ? focus : null
   const filled = cells.flatMap((cell, i) => cell.tileId ? [i] : [])
@@ -200,31 +192,32 @@ export function suggestMoves(cells: Cell[], columns: number, focus: number | nul
     .map(i => features[cells[i].tileId!]).filter(Boolean)
   if (!references.length) return moves
 
-  // Neighbours traverse the shared edge in reverse. Compare all four
-  // orientations and prefer ones where dark and light markings line up.
-  function bestRotation(tile: Tile) {
-    const seams = near.flatMap(i => {
-      const cell = cells[i]
-      const other = features[cell.tileId!]
-      if (!other) return []
-      const side = i % columns === index % columns ? (i < index ? 0 : 2) : (i < index ? 3 : 1)
-      const facing = (side + 6 - Math.round(cell.rotation / 90) % 4) % 4
-      return [{ side, samples: other.borders[facing] }]
-    })
+  // Compare every available design with all occupied neighbours.
+  const seams = near.flatMap(i => {
+    const cell = cells[i]
+    const other = features[cell.tileId!]
+    if (!other) return []
+    const side = i % columns === index % columns ? (i < index ? 0 : 2) : (i < index ? 3 : 1)
+    const facing = (side + 6 - Math.round(cell.rotation / 90) % 4) % 4
+    return [{ side, samples: other.profiles[facing] }]
+  })
+  const ranked = stock.filter(tile => features[tile.id]).map(tile => {
     let rotation = anchor.rotation % 360
     let best = Infinity
     for (let turn = 0; turn < 4 && seams.length; turn++) {
-      let error = 0
-      for (const { side, samples } of seams) {
-        const edge = features[tile.id].borders[(side + 4 - turn) % 4]
-        error += edge.reduce((total, value, i) => total + Math.abs(value - samples[samples.length - 1 - i]), 0)
-      }
+      const error = seams.reduce((sum, { side, samples }) => sum +
+        joint(features[tile.id].profiles[(side + 4 - turn) % 4], samples), 0)
       if (error < best) { best = error; rotation = turn * 90 }
     }
-    return rotation
+    return { tile, rotation, best }
+  }).sort((a, b) => a.best - b.best)
+  const closest = ranked[0]
+  if (seams.length && closest && !moves.some(m => m.index === index &&
+    m.tile === closest.tile && m.rotation === closest.rotation)) {
+    moves.push({ index, tile: closest.tile, rotation: closest.rotation, reason: 'joinEdges' })
   }
 
-  const candidates = stock.filter(t => features[t.id] && t.id !== anchor.tileId)
+  const candidates = ranked.filter(c => c.tile.id !== anchor.tileId)
   for (const reason of ['echo', 'contrast'] as const) {
     const score = (tile: Tile) => {
       const f = features[tile.id]
@@ -234,8 +227,8 @@ export function suggestMoves(cells: Cell[], columns: number, focus: number | nul
         return total + (reason === 'echo' ? difference + Math.abs(reference.edge - f.edge) : -difference)
       }, 0)
     }
-    const tile = candidates.sort((a, b) => score(a) - score(b)).find(t => !moves.some(m => m.tile === t))
-    if (tile) moves.push({ index, tile, rotation: bestRotation(tile), reason })
+    const pick = candidates.sort((a, b) => score(a.tile) - score(b.tile)).find(c => !moves.some(m => m.tile === c.tile))
+    if (pick) moves.push({ index, tile: pick.tile, rotation: pick.rotation, reason })
   }
   return moves
 }

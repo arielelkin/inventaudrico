@@ -33,8 +33,12 @@ El navegador analiza el color, la luminosidad, la simetría y los bordes de las 
 - **Ondas** crea franjas en zigzag y **Trenzado** alterna parejas horizontales y verticales.
 - **Retales** agrupa las piezas en molinillos de 2 × 2 y **Degradado** ordena las diagonales de oscuro a claro.
 - **Marcos**, **Rombos** y **Diagonales cruzadas** usan simetría central y, en tableros cuadrados, también giros de 90° para marcos y rombos.
+- **Espiral** enlaza anillos con un camino continuo, **Arcada** alterna columnas de distintas alturas y **Falla** separa dos campos con una diagonal escalonada.
+- **Molino** gira cuatro aspas alrededor de un eje. **Escamas** alterna hileras de semicírculos desplazadas una casilla.
+- **Reloj de arena** une dos triángulos escalonados. **Síncopa** alterna barras de distintas longitudes con una pieza de acento en cada extremo interior.
+- **Portales** encaja marcos de tres lados y deja abierto el paso por el cuarto.
 
-Por defecto, el generador elige un motivo para cada parte del dibujo (fondo, franjas, esquinas o centro) y lo repite mientras haya existencias. [Comparación visual de los siete estilos antes y después](docs/smart-comparison.jpg).
+Por defecto, el generador elige un motivo para cada parte del dibujo (fondo, franjas, esquinas o centro) y lo repite mientras haya existencias. [Comparación visual de los siete estilos originales antes y después](docs/smart-comparison.jpg).
 
 Para introducir más motivos, activa **Diversidad**. El generador reparte los diseños adicionales entre grupos de piezas y procura conservar los módulos completos.
 
@@ -42,12 +46,16 @@ Al activar **Dirección de color**, tanto **Inteligente** como **Aleatorio** pri
 
 Las familias de color se asignaron a mano según el motivo visible de cada foto en `src/data/palette.ts`. Los diseños nuevos sin clasificar usan el análisis automático.
 
+## Ajustar bordes
+
+El ajuste es opcional. **Ajustar bordes** prueba giros individuales y en grupos de piezas iguales. Mantiene el diseño de cada casilla y compara perfiles de color a dos distancias de cada junta. El porcentaje indica cuánto ha disminuido la diferencia entre perfiles. Una puntuación mejor puede alterar un motivo intencionado. **Deshacer ajuste** recupera los giros anteriores hasta la próxima edición, incluso si se recarga la página.
+
 ## Colocación manual
 
 - En móvil, desliza el inventario en horizontal. Toca un diseño y luego una casilla para colocarlo. Cancela la selección para girar o quitar piezas.
 - En tableros de siete o más filas o columnas, **Ampliar** permite recorrer el mosaico con celdas más grandes.
 - Toca una casilla vacía para pedir ideas en ese punto. El recuadro discontinuo muestra una propuesta que solo descuenta existencias al pulsar **Colocar**. Usa **⟳** para ver alternativas.
-- Las sugerencias buscan simetrías, alternancias o relaciones de color con las piezas vecinas. Para las propuestas de color se comparan los cuatro giros según la luminosidad de los bordes. El encaje es aproximado y depende del recorte de las fotos.
+- Las sugerencias buscan simetrías, alternancias o relaciones de color con las piezas vecinas. La opción **Continúa el dibujo** compara los cuatro giros de cada diseño disponible con los bordes contiguos. El encaje es aproximado y depende del recorte de las fotos.
 
 
 ## Pruebas

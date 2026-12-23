@@ -53,3 +53,15 @@ test('colour quotas survive reordering and use the secondary family for shortage
     }
   }
 })
+
+test('windmill repeats its sails by quarter turns and portals leave the bottom open', () => {
+  const panel = generate('windmill')
+  for (let i = 0; i < 36; i++) {
+    const quarter = i % 6 * 6 + 5 - Math.floor(i / 6)
+    assert.equal(panel[i].tileId, panel[quarter].tileId)
+    assert.equal((panel[i].rotation + 90) % 360, panel[quarter].rotation)
+  }
+  const arch = generate('portals')
+  assert.equal(distinct(arch.slice(0, 6)), 1)
+  assert.equal(distinct(arch.slice(-6)), 3)
+})

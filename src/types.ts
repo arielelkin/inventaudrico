@@ -20,5 +20,5 @@ export interface ImageFeatures {
   lightness: number
   edge: number
   symmetry: number
-  borders: number[][]
+  profiles: number[][]
 }
