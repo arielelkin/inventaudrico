@@ -106,15 +106,6 @@ export const inventory: Tile[] = [
 
 export const tileById = new Map(inventory.map((tile) => [tile.id, tile]))
 
-export const totals = inventory.reduce(
-  (sum, tile) => ({
-    good: sum.good + tile.good,
-    bad: sum.bad + tile.bad,
-    restore: sum.restore + tile.restore,
-  }),
-  { good: 0, bad: 0, restore: 0 },
-)
-
 export function tileImage(tile: Tile): string | null {
   return tile.photo ? `/tiles/${encodeURIComponent(tile.photo.normalize('NFC'))}` : null
 }

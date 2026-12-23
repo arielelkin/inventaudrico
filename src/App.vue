@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { matchEdges } from './edges'
-import { inventory, tileById, tileImage, totals } from './data/inventory'
+import { inventory, tileById, tileImage } from './data/inventory'
 import { motifColors, type PaletteColor } from './data/palette'
 import { patterns, type Pattern, suggestMoves, analyseInventory, createSmartArrangement } from './smart'
 import type { ColourDirection } from './smart'
@@ -30,8 +30,8 @@ const messages = {
     other: 'Other',
     limited: 'Stock limits the requested mix',
     zoom: 'Zoom', alternate: 'Continue the alternating pattern',
-    brandEyebrow: 'Hydraulic tile inventory', brandTitle: 'Mosaic workshop', collectionTotals: 'Collection totals',
-    good: 'Good', bad: 'Damaged', designs: 'Designs', composition: 'Composition', workspace: 'Workspace',
+    brandEyebrow: 'Hydraulic tile inventory', brandTitle: 'Mosaic workshop',
+    composition: 'Composition', workspace: 'Workspace',
     rows: 'Rows', columns: 'Columns', random: 'Random', smart: 'Smart', analysing: 'Analysing', clear: 'Clear',
     footprint: 'footprint', tileSize: '20 × 20 cm tiles', placed: 'placed', cancelSelection: 'Cancel selection',
     master: 'Master', inventory: 'Inventory', searchPlaceholder: 'Search design or box…', filterInventory: 'Filter inventory',
@@ -54,7 +54,7 @@ const messages = {
     smartDone: 'Smart pattern created.',
     smartFailed: 'The image analysis could not be completed.', selectionCleared: 'Selection cleared.',
     occupiedCell: '{name}, row {row}, column {column}', emptyCell: 'Empty cell, row {row}, column {column}',
-    rotate: 'Rotate 90°', remove: 'Remove', language: 'Language', gridFull: 'There is no empty space in the mosaic.',
+    rotate: 'Rotate 90°', remove: 'Remove', gridFull: 'There is no empty space in the mosaic.',
     filterColor: 'Filter by dominant colour', colorAll: 'All colours', colorRed: 'Red', colorOrange: 'Orange',
     colorYellow: 'Yellow', colorGreen: 'Green', colorBlue: 'Blue', colorPurple: 'Purple', colorNeutral: 'Neutral',
     colourDirection: 'Colour direction', dominant: 'Dominant', secondary: 'Secondary', dominantShare: 'Dominant share',
@@ -83,8 +83,8 @@ const messages = {
     other: 'Autres',
     limited: 'Stock insuffisant pour ces proportions',
     zoom: 'Zoom', alternate: 'Poursuivez l’alternance',
-    brandEyebrow: 'Inventaire de carreaux hydrauliques', brandTitle: 'Atelier de mosaïques', collectionTotals: 'Totaux de la collection',
-    good: 'Bons', bad: 'Abîmés', designs: 'Motifs', composition: 'Composition', workspace: 'Espace de travail',
+    brandEyebrow: 'Inventaire de carreaux hydrauliques', brandTitle: 'Atelier de mosaïques',
+    composition: 'Composition', workspace: 'Espace de travail',
     rows: 'Lignes', columns: 'Colonnes', random: 'Aléatoire', smart: 'Intelligente', analysing: 'Analyse', clear: 'Vider',
     footprint: 'dimensions', tileSize: 'carreaux de 20 × 20 cm', placed: 'placés', cancelSelection: 'Annuler la sélection',
     master: 'Maître', inventory: 'Inventaire', searchPlaceholder: 'Rechercher un motif ou une caisse…', filterInventory: "Filtrer l’inventaire",
@@ -107,7 +107,7 @@ const messages = {
     smartDone: 'Motif intelligent créé.',
     smartFailed: "L’analyse des images n’a pas pu être terminée.", selectionCleared: 'Sélection annulée.',
     occupiedCell: '{name}, ligne {row}, colonne {column}', emptyCell: 'Case vide, ligne {row}, colonne {column}',
-    rotate: 'Tourner de 90°', remove: 'Retirer', language: 'Langue', gridFull: "Il n’y a aucune case vide dans la mosaïque.",
+    rotate: 'Tourner de 90°', remove: 'Retirer', gridFull: "Il n’y a aucune case vide dans la mosaïque.",
     filterColor: 'Filtrer par couleur dominante', colorAll: 'Toutes les couleurs', colorRed: 'Rouge', colorOrange: 'Orange',
     colorYellow: 'Jaune', colorGreen: 'Vert', colorBlue: 'Bleu', colorPurple: 'Violet', colorNeutral: 'Neutre',
     colourDirection: 'Direction chromatique', dominant: 'Dominante', secondary: 'Secondaire', dominantShare: 'Part dominante',
@@ -136,8 +136,8 @@ const messages = {
     other: 'Otros',
     limited: 'Stock insuficiente para esta proporción',
     zoom: 'Ampliar', alternate: 'Continúa la alternancia',
-    brandEyebrow: 'Inventario hidráulico', brandTitle: 'Taller de mosaicos', collectionTotals: 'Totales de la colección',
-    good: 'Buenos', bad: 'Malos', designs: 'Diseños', composition: 'Composición', workspace: 'Espacio de trabajo',
+    brandEyebrow: 'Inventario hidráulico', brandTitle: 'Taller de mosaicos',
+    composition: 'Composición', workspace: 'Espacio de trabajo',
     rows: 'Filas', columns: 'Columnas', random: 'Aleatorio', smart: 'Inteligente', analysing: 'Analizando', clear: 'Vaciar',
     footprint: 'huella', tileSize: 'baldosas de 20 × 20 cm', placed: 'colocadas', cancelSelection: 'Cancelar selección',
     master: 'Maestro', inventory: 'Inventario', searchPlaceholder: 'Buscar diseño o caja…', filterInventory: 'Filtrar inventario',
@@ -160,7 +160,7 @@ const messages = {
     smartDone: 'Patrón inteligente creado.',
     smartFailed: 'No se pudo completar el análisis.', selectionCleared: 'Selección cancelada.',
     occupiedCell: '{name}, fila {row}, columna {column}', emptyCell: 'Hueco vacío, fila {row}, columna {column}',
-    rotate: 'Girar 90°', remove: 'Quitar', language: 'Idioma', gridFull: 'No hay ningún hueco vacío en el mosaico.',
+    rotate: 'Girar 90°', remove: 'Quitar', gridFull: 'No hay ningún hueco vacío en el mosaico.',
     filterColor: 'Filtrar por color dominante', colorAll: 'Todos los colores', colorRed: 'Rojo', colorOrange: 'Naranja',
     colorYellow: 'Amarillo', colorGreen: 'Verde', colorBlue: 'Azul', colorPurple: 'Morado', colorNeutral: 'Neutro',
     colourDirection: 'Dirección de color', dominant: 'Dominante', secondary: 'Secundario', dominantShare: 'Proporción dominante',
@@ -175,8 +175,6 @@ const messages = {
 type MessageKey = keyof typeof messages.en
 
 function detectLocale(): Locale {
-  const savedLocale = localStorage.getItem('mosaic-language')
-  if (savedLocale === 'en' || savedLocale === 'fr' || savedLocale === 'es') return savedLocale
   const candidates = navigator.languages?.length ? navigator.languages : [navigator.language]
   for (const candidate of candidates) {
     const code = candidate.toLowerCase().split('-')[0]
@@ -185,9 +183,11 @@ function detectLocale(): Locale {
   return 'en'
 }
 
-const locale = ref<Locale>(detectLocale())
+const locale = detectLocale()
+document.documentElement.lang = locale
+document.title = messages[locale].brandTitle + " · Espigola"
 function t(key: MessageKey, values: Record<string, string | number> = {}) {
-  return Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), messages[locale.value][key] as string)
+  return Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), messages[locale][key] as string)
 }
 
 const MIN_SIZE = 1
@@ -277,9 +277,9 @@ const compositionTiles = computed(() => inventory.flatMap((tile) => {
   const count = usedCounts.value.get(tile.id) ?? 0
   return count ? [{ tile, count }] : []
 }))
-const numberFormatter = computed(() => new Intl.NumberFormat(locale.value, { minimumFractionDigits: 1, maximumFractionDigits: 2 }))
-const footprint = computed(() => `${numberFormatter.value.format(columns.value * 0.2)} × ${numberFormatter.value.format(rows.value * 0.2)} m`)
-const area = computed(() => numberFormatter.value.format(rows.value * columns.value * 0.04))
+const numberFormatter = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 2 })
+const footprint = computed(() => `${numberFormatter.format(columns.value * 0.2)} × ${numberFormatter.format(rows.value * 0.2)} m`)
+const area = computed(() => numberFormatter.format(rows.value * columns.value * 0.04))
 const colorsReady = computed(() => Object.keys(features.value).length > 0)
 const colorFilters: Array<{ value: ColorFilter; label: MessageKey; swatch: string }> = [
   { value: 'all', label: 'colorAll', swatch: 'conic-gradient(#b44d3b, #d4a84f, #58805e, #427488, #76547c, #b44d3b)' },
@@ -401,7 +401,6 @@ function resizeGrid(newRows: number, newColumns: number) {
   selectedCell.value = null
 }
 
-watch(locale, (value) => { localStorage.setItem('mosaic-language', value); document.documentElement.lang = value }, { immediate: true })
 watch([rows, columns], ([newRows, newColumns]) => {
   const safeRows = Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.round(Number(newRows) || MIN_SIZE)))
   const safeColumns = Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.round(Number(newColumns) || MIN_SIZE)))
@@ -577,16 +576,8 @@ onMounted(() => {
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <img class="brand-mark" src="/favicon.svg" alt="Espigola" />
         <div><p class="eyebrow">{{ t('brandEyebrow') }}</p><h1>{{ t('brandTitle') }}</h1></div>
-      </div>
-      <div class="topbar-right">
-        <div class="collection-totals" :aria-label="t('collectionTotals')">
-          <div><strong>{{ totals.good }}</strong><span>{{ t('good') }}</span></div>
-          <div><strong>{{ totals.bad }}</strong><span>{{ t('bad') }}</span></div>
-          <div><strong>{{ inventory.length }}</strong><span>{{ t('designs') }}</span></div>
-        </div>
-        <label class="language-picker"><span>{{ t('language') }}</span><select v-model="locale"><option value="en">EN</option><option value="fr">FR</option><option value="es">ES</option></select></label>
       </div>
     </header>
 

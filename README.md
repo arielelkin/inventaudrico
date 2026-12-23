@@ -64,3 +64,9 @@ El ajuste es opcional. **Ajustar bordes** prueba giros individuales y en grupos 
 ## Pruebas
 
 Con Node.js 24 se pueden comprobar la geometría, las existencias y las proporciones de color con `node --test tests/*.mjs`.
+
+## Estilo de Espigola
+
+La interfaz usa el tema de Tailwind generado a partir de `DESIGN.md` en el repositorio de Espigola. Ejecuta `npm run sync:espigola` para actualizar desde `../website` o `npm run sync:espigola -- /ruta/al/sitio` para indicar otra ubicación. El script transforma el bloque `@theme` en variables CSS de `:root` y copia la marca, las fuentes Jost y su licencia. Guarda los archivos generados en Git para que el despliegue sea independiente del sitio Hugo.
+
+El [plan de alojamiento](docs/hosting-plan.md) describe el traslado a Cloudflare Pages.
