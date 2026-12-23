@@ -112,7 +112,7 @@ async function extractFeatures(tile: Tile): Promise<ImageFeatures> {
 
 export async function analyseInventory(
   tiles: Tile[],
-  onProgress: (done: number, total: number) => void,
+
 ): Promise<Record<string, ImageFeatures>> {
   let cached: Record<string, ImageFeatures> = {}
   try {
@@ -122,7 +122,6 @@ export async function analyseInventory(
   }
 
   const eligible = tiles.filter((tile) => tile.good > 0 && tile.photo)
-  let done = 0
   for (const tile of eligible) {
     if (!cached[tile.id]) {
       try {
@@ -131,10 +130,8 @@ export async function analyseInventory(
         // A missing photo should not prevent the rest of the collection being arranged.
       }
     }
-    done += 1
-    onProgress(done, eligible.length)
   }
-  localStorage.setItem(CACHE_KEY, JSON.stringify(cached))
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(cached)) } catch { /* Optional cache. */ }
   return cached
 }
 

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { maxDesigns, generateV1, type Recipe, type Applied, encodeComposition, decodeComposition, MIN_SIZE, MAX_SIZE, type Composition, type EdgePreview } from './replay'
 import { matchEdges } from './edges'
 import { inventory, tileById, tileImage } from './data/inventory'
 import { motifColors, type PaletteColor } from './data/palette'
-import { patterns, type Pattern, suggestMoves, analyseInventory, createSmartArrangement } from './smart'
+import { patterns, type Pattern, suggestMoves, analyseInventory } from './smart'
 import type { ColourDirection } from './smart'
 import type { Cell, ImageFeatures, Tile } from './types'
 
@@ -12,11 +13,14 @@ type ColorFilter = 'all' | PaletteColor
 
 const messages = {
   en: {
+    copyLink: 'Copy link', copied: 'Link copied', invalidLink: 'Invalid composition link. Your board is unchanged.',
     eclipse: 'Eclipse', tartan: 'Tartan', meander: 'Meander', atelier: 'Atelier', dunes: 'Dunes',
     windmill: 'Windmill', scallops: 'Scallops', hourglass: 'Hourglass', syncopation: 'Syncopation', portals: 'Portals',
     joinEdges: 'Continue the drawing',
     spiral: 'Spiral', arcade: 'Arcade', fault: 'Fault line', align: 'Match edges', undoAlign: 'Undo matching', noMatch: 'No closer match found', matched: '{count} rotations · {percent}% lower mismatch',
-    automatic: 'Automatic',
+    automatic: 'Automatic', grout: 'Grout width',
+    keepTiles: 'Keep tiles and leave new cells empty',
+    varietyHelp: 'Fewer designs mean more repeats. Choose either a target count or a colour direction for the next composition.',
     styleLabel: 'Style',
     previousStyle: 'Previous style', nextStyle: 'Next style',
     waves: 'Waves',
@@ -30,10 +34,10 @@ const messages = {
     other: 'Other',
     limited: 'Stock limits the requested mix',
     zoom: 'Zoom', alternate: 'Continue the alternating pattern',
-    brandEyebrow: 'Hydraulic tile inventory', brandTitle: 'Mosaic workshop',
-    composition: 'Composition', workspace: 'Workspace',
-    rows: 'Rows', columns: 'Columns', random: 'Random', smart: 'Smart', analysing: 'Analysing', clear: 'Clear',
-    footprint: 'footprint', tileSize: '20 × 20 cm tiles', placed: 'placed', cancelSelection: 'Cancel selection',
+    brandTitle: 'Hidraulic workshop',
+    composition: 'Composition',
+    rows: 'Rows', columns: 'Columns', random: 'Random', smart: 'Smart', clear: 'Clear',
+    cancelSelection: 'Cancel selection',
     master: 'Master', inventory: 'Inventory', searchPlaceholder: 'Search design or box…', filterInventory: 'Filter inventory',
     available: 'Available', all: 'All', unavailable: 'No good stock', selectedToPlace: 'Selected for placement',
     noBox: 'Box not specified', goodPlural: 'good', badPlural: 'damaged', noResults: 'No matching designs.',
@@ -41,7 +45,6 @@ const messages = {
     selected: '{name} selected. Click a cell to place it.', selectionCancelled: 'Placement selection cancelled.',
     noGoodLeft: 'There are no good {name} tiles left.', cleared: 'Mosaic cleared. All good stock is available again.',
     randomDone: 'Random composition generated within the good-stock limits.',
-    analysingMessage: 'Analysing colour, contrast, geometry and symmetry…',
     centre: 'Start with a focal point',
     balance: 'Balance the opposite side',
     turn: 'Repeat a quarter turn away',
@@ -49,10 +52,9 @@ const messages = {
     contrast: 'Add colour contrast',
     place: 'Place',
     another: 'Another idea',
-    tap: 'Tap a tile to rotate or remove it',
     location: 'Row {r} · Col {c}',
     smartDone: 'Smart pattern created.',
-    smartFailed: 'The image analysis could not be completed.', selectionCleared: 'Selection cleared.',
+    selectionCleared: 'Selection cleared.',
     occupiedCell: '{name}, row {row}, column {column}', emptyCell: 'Empty cell, row {row}, column {column}',
     rotate: 'Rotate 90°', remove: 'Remove', gridFull: 'There is no empty space in the mosaic.',
     filterColor: 'Filter by dominant colour', colorAll: 'All colours', colorRed: 'Red', colorOrange: 'Orange',
@@ -60,16 +62,19 @@ const messages = {
     colourDirection: 'Colour direction', dominant: 'Dominant', secondary: 'Secondary', dominantShare: 'Dominant share',
     chooseDominant: 'Choose dominant colour', chooseSecondary: 'Choose secondary colour',
     applyColourDirection: 'Apply colour direction when generating',
-    diversity: 'Diversity', diversityValue: '{value}% · {count} distinct designs',
-    applyDiversity: 'Apply diversity when generating', showMetadata: 'Details', compositionTiles: 'In composition', noCompositionTiles: 'No tiles placed yet.',
+    actualDesigns: 'Distinct designs on the board', diversity: 'Distinct designs', diversityValue: '≈ {count}',
+    applyDiversity: 'Set a target for distinct designs', showMetadata: 'Details', compositionTiles: 'In composition', noCompositionTiles: 'No tiles placed yet.',
     tileName: 'Tile', quantity: 'Count', boxes: 'Boxes',
   },
   fr: {
+    copyLink: 'Copier le lien', copied: 'Lien copié', invalidLink: 'Lien invalide. Votre composition est inchangée.',
     eclipse: 'Éclipse', tartan: 'Tartan', meander: 'Méandre', atelier: 'Atelier', dunes: 'Dunes',
     windmill: 'Moulin', scallops: 'Écailles', hourglass: 'Sablier', syncopation: 'Syncope', portals: 'Portails',
     joinEdges: 'Prolongez le dessin',
     spiral: 'Spirale', arcade: 'Arcades', fault: 'Faille', align: 'Raccorder les bords', undoAlign: 'Annuler les raccords', noMatch: 'Aucun meilleur raccord', matched: '{count} rotations · écart réduit de {percent} %',
-    automatic: 'Automatique',
+    automatic: 'Automatique', grout: 'Largeur du joint',
+    keepTiles: 'Garder les carreaux et laisser les nouvelles cases vides',
+    varietyHelp: 'Moins de motifs, plus de répétitions. Pour la prochaine composition, choisissez le nombre de motifs ou la direction chromatique.',
     styleLabel: 'Style',
     previousStyle: 'Style précédent', nextStyle: 'Style suivant',
     waves: 'Vagues',
@@ -83,10 +88,10 @@ const messages = {
     other: 'Autres',
     limited: 'Stock insuffisant pour ces proportions',
     zoom: 'Zoom', alternate: 'Poursuivez l’alternance',
-    brandEyebrow: 'Inventaire de carreaux hydrauliques', brandTitle: 'Atelier de mosaïques',
-    composition: 'Composition', workspace: 'Espace de travail',
-    rows: 'Lignes', columns: 'Colonnes', random: 'Aléatoire', smart: 'Intelligente', analysing: 'Analyse', clear: 'Vider',
-    footprint: 'dimensions', tileSize: 'carreaux de 20 × 20 cm', placed: 'placés', cancelSelection: 'Annuler la sélection',
+    brandTitle: 'Atelier hydraulique',
+    composition: 'Composition',
+    rows: 'Lignes', columns: 'Colonnes', random: 'Aléatoire', smart: 'Intelligente', clear: 'Vider',
+    cancelSelection: 'Annuler la sélection',
     master: 'Maître', inventory: 'Inventaire', searchPlaceholder: 'Rechercher un motif ou une caisse…', filterInventory: "Filtrer l’inventaire",
     available: 'Disponibles', all: 'Tous', unavailable: 'Aucun bon', selectedToPlace: 'Sélectionné pour placer',
     noBox: 'Caisse non indiquée', goodPlural: 'bons', badPlural: 'abîmés', noResults: 'Aucun motif correspondant.',
@@ -94,7 +99,6 @@ const messages = {
     selected: '{name} sélectionné. Cliquez sur une case pour le placer.', selectionCancelled: 'Sélection de placement annulée.',
     noGoodLeft: 'Il ne reste aucun carreau {name} en bon état.', cleared: 'Mosaïque vidée. Tout le stock en bon état est à nouveau disponible.',
     randomDone: 'Composition aléatoire générée dans les limites du stock en bon état.',
-    analysingMessage: 'Analyse de la couleur, du contraste, de la géométrie et de la symétrie…',
     centre: 'Créez un point focal',
     balance: 'Équilibrez le côté opposé',
     turn: 'Répétez à un quart de tour',
@@ -102,10 +106,9 @@ const messages = {
     contrast: 'Ajoutez du contraste',
     place: 'Poser',
     another: 'Autre idée',
-    tap: 'Touchez un carreau pour le tourner ou le retirer',
     location: 'Ligne {r} · Col {c}',
     smartDone: 'Motif intelligent créé.',
-    smartFailed: "L’analyse des images n’a pas pu être terminée.", selectionCleared: 'Sélection annulée.',
+    selectionCleared: 'Sélection annulée.',
     occupiedCell: '{name}, ligne {row}, colonne {column}', emptyCell: 'Case vide, ligne {row}, colonne {column}',
     rotate: 'Tourner de 90°', remove: 'Retirer', gridFull: "Il n’y a aucune case vide dans la mosaïque.",
     filterColor: 'Filtrer par couleur dominante', colorAll: 'Toutes les couleurs', colorRed: 'Rouge', colorOrange: 'Orange',
@@ -113,16 +116,19 @@ const messages = {
     colourDirection: 'Direction chromatique', dominant: 'Dominante', secondary: 'Secondaire', dominantShare: 'Part dominante',
     chooseDominant: 'Choisir la couleur dominante', chooseSecondary: 'Choisir la couleur secondaire',
     applyColourDirection: 'Appliquer la direction chromatique à la génération',
-    diversity: 'Diversité', diversityValue: '{value} % · {count} motifs distincts',
-    applyDiversity: 'Appliquer la diversité à la génération', showMetadata: 'Détails', compositionTiles: 'Dans la composition', noCompositionTiles: 'Aucun carreau placé.',
+    actualDesigns: 'Motifs différents dans la composition', diversity: 'Motifs différents', diversityValue: '≈ {count}',
+    applyDiversity: 'Choisir le nombre de motifs', showMetadata: 'Détails', compositionTiles: 'Dans la composition', noCompositionTiles: 'Aucun carreau placé.',
     tileName: 'Carreau', quantity: 'Qté', boxes: 'Caisses',
   },
   es: {
+    copyLink: 'Copiar enlace', copied: 'Enlace copiado', invalidLink: 'Enlace no válido. Se conserva tu composición.',
     eclipse: 'Eclipse', tartan: 'Tartán', meander: 'Meandro', atelier: 'Taller', dunes: 'Dunas',
     windmill: 'Molino', scallops: 'Escamas', hourglass: 'Reloj de arena', syncopation: 'Síncopa', portals: 'Portales',
     joinEdges: 'Continúa el dibujo',
     spiral: 'Espiral', arcade: 'Arcada', fault: 'Falla', align: 'Ajustar bordes', undoAlign: 'Deshacer ajuste', noMatch: 'No se encontró un ajuste mejor', matched: '{count} giros · diferencia reducida un {percent} %',
-    automatic: 'Automática',
+    automatic: 'Automática', grout: 'Ancho de junta',
+    keepTiles: 'Conservar las baldosas y dejar las casillas nuevas vacías',
+    varietyHelp: 'Menos diseños significa más repeticiones. Para la próxima composición, elige el número de diseños o la dirección de color.',
     styleLabel: 'Estilo',
     previousStyle: 'Estilo anterior', nextStyle: 'Estilo siguiente',
     waves: 'Ondas',
@@ -136,10 +142,10 @@ const messages = {
     other: 'Otros',
     limited: 'Stock insuficiente para esta proporción',
     zoom: 'Ampliar', alternate: 'Continúa la alternancia',
-    brandEyebrow: 'Inventario hidráulico', brandTitle: 'Taller de mosaicos',
-    composition: 'Composición', workspace: 'Espacio de trabajo',
-    rows: 'Filas', columns: 'Columnas', random: 'Aleatorio', smart: 'Inteligente', analysing: 'Analizando', clear: 'Vaciar',
-    footprint: 'huella', tileSize: 'baldosas de 20 × 20 cm', placed: 'colocadas', cancelSelection: 'Cancelar selección',
+    brandTitle: 'Taller hidráulico',
+    composition: 'Composición',
+    rows: 'Filas', columns: 'Columnas', random: 'Aleatorio', smart: 'Inteligente', clear: 'Vaciar',
+    cancelSelection: 'Cancelar selección',
     master: 'Maestro', inventory: 'Inventario', searchPlaceholder: 'Buscar diseño o caja…', filterInventory: 'Filtrar inventario',
     available: 'Disponibles', all: 'Todos', unavailable: 'Sin buenos', selectedToPlace: 'Seleccionado para colocar',
     noBox: 'Caja sin indicar', goodPlural: 'buenos', badPlural: 'malos', noResults: 'No hay diseños que coincidan.',
@@ -147,7 +153,6 @@ const messages = {
     selected: '{name} seleccionado. Haz clic en una celda para colocarlo.', selectionCancelled: 'Selección de colocación cancelada.',
     noGoodLeft: 'No quedan piezas buenas de {name}.', cleared: 'Mosaico vaciado. Todo el stock bueno vuelve a estar disponible.',
     randomDone: 'Composición aleatoria generada respetando el stock bueno.',
-    analysingMessage: 'Analizando color, contraste, geometría y simetría…',
     centre: 'Crea un punto focal',
     balance: 'Equilibra el lado opuesto',
     turn: 'Repite a un cuarto de vuelta',
@@ -155,10 +160,9 @@ const messages = {
     contrast: 'Añade contraste de color',
     place: 'Colocar',
     another: 'Otra idea',
-    tap: 'Toca una baldosa para girarla o quitarla',
     location: 'Fila {r} · Col {c}',
     smartDone: 'Patrón inteligente creado.',
-    smartFailed: 'No se pudo completar el análisis.', selectionCleared: 'Selección cancelada.',
+    selectionCleared: 'Selección cancelada.',
     occupiedCell: '{name}, fila {row}, columna {column}', emptyCell: 'Hueco vacío, fila {row}, columna {column}',
     rotate: 'Girar 90°', remove: 'Quitar', gridFull: 'No hay ningún hueco vacío en el mosaico.',
     filterColor: 'Filtrar por color dominante', colorAll: 'Todos los colores', colorRed: 'Rojo', colorOrange: 'Naranja',
@@ -166,8 +170,8 @@ const messages = {
     colourDirection: 'Dirección de color', dominant: 'Dominante', secondary: 'Secundario', dominantShare: 'Proporción dominante',
     chooseDominant: 'Elegir color dominante', chooseSecondary: 'Elegir color secundario',
     applyColourDirection: 'Aplicar la dirección de color al generar',
-    diversity: 'Diversidad', diversityValue: '{value}% · {count} diseños distintos',
-    applyDiversity: 'Aplicar diversidad al generar', showMetadata: 'Detalles', compositionTiles: 'En la composición', noCompositionTiles: 'Aún no hay piezas colocadas.',
+    actualDesigns: 'Diseños distintos en la composición', diversity: 'Diseños distintos', diversityValue: '≈ {count}',
+    applyDiversity: 'Fijar el número de diseños distintos', showMetadata: 'Detalles', compositionTiles: 'En la composición', noCompositionTiles: 'Aún no hay piezas colocadas.',
     tileName: 'Pieza', quantity: 'Cant.', boxes: 'Cajas',
   },
 } as const
@@ -190,63 +194,43 @@ function t(key: MessageKey, values: Record<string, string | number> = {}) {
   return Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), messages[locale][key] as string)
 }
 
-const MIN_SIZE = 1
-const MAX_SIZE = 24
-const STORAGE_KEY = 'mosaic-workbench-v1'
+const STORAGE_KEY = 'workshop-composition'
+const currentPath = () => location.pathname + location.search + location.hash
+const shared = decodeComposition(currentPath())
+const invalidLink = ref(location.pathname !== '/' && !shared)
 
 function emptyCell(): Cell { return { tileId: null, rotation: 0 } }
 
-type EdgePreview = { rotations: number[]; count: number; percent: number }
-
-function initialState() {
-  // Four rosettes inside a striped border with checkerboard corners.
-  const fallback = { match: null, style: 'frames' as Pattern, rows: 6, columns: 6, cells: Array.from({ length: 36 }, (_, i) => {
-    const x = i % 6, y = Math.floor(i / 6)
-    const side = x === 0 || x === 5
-    const end = y === 0 || y === 5
-    if (side && end) return { tileId: 'tile-063', rotation: 0 }
-    if (side || end) return { tileId: 'tile-018', rotation: side ? 90 : 0 }
-    return { tileId: 'tile-005', rotation: y % 2 ? (x % 2 ? 0 : 90) : (x % 2 ? 270 : 180) }
-  }) }
+function initialState(): Composition {
+  if (shared) return shared
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '') as { rows: number; columns: number; cells: Cell[]; style?: Pattern; match?: EdgePreview }
-    const validSize = (value: number) => Number.isInteger(value) && value >= MIN_SIZE && value <= MAX_SIZE
-    if (!validSize(saved.rows) || !validSize(saved.columns) || saved.cells.length !== saved.rows * saved.columns) return fallback
-    const counts = new Map<string, number>()
-    const cells = saved.cells.map((cell) => {
-      const tile = cell.tileId ? tileById.get(cell.tileId) : null
-      if (!tile) return emptyCell()
-      const next = (counts.get(tile.id) ?? 0) + 1
-      if (next > tile.good) return emptyCell()
-      counts.set(tile.id, next)
-      return { tileId: tile.id, rotation: Number.isFinite(cell.rotation) ? cell.rotation : 0 }
-    })
-    const style = saved.style && patterns.includes(saved.style) ? saved.style : fallback.style
-    const previous = saved.match
-    const match = previous && Array.isArray(previous.rotations) && previous.rotations.length === cells.length
-      && previous.rotations.every(Number.isFinite) && Number.isFinite(previous.percent) && previous.count > 0
-      ? previous : null
-    return { rows: saved.rows, columns: saved.columns, cells, style, match }
-  } catch { return fallback }
+    const local = decodeComposition(localStorage.getItem(STORAGE_KEY) ?? '')
+    if (local) return local
+  } catch { /* URLs remain usable without browser storage. */ }
+  return decodeComposition('/frames/studio')!
 }
 
 const saved = initialState()
 const zoomed = ref(false)
+const grout = ref(saved.grout)
+const keepTiles = ref(false)
 const rows = ref(saved.rows)
 const columns = ref(saved.columns)
 const cells = ref<Cell[]>(saved.cells)
 const edgePreview = ref<EdgePreview | null>(saved.match)
+// Resizing is reversible until the next tile edit. Hidden cells do not consume stock.
+let resizeSource: { rows: number; columns: number; cells: Cell[]; variation: Recipe['variation'] } | null = null
 // Every edit ends the comparison. A match sets the new snapshot after applying its turns.
-watch(cells, () => { edgePreview.value = null }, { deep: true, flush: 'sync' })
+watch(cells, () => { edgePreview.value = null; resizeSource = null }, { deep: true, flush: 'sync' })
 const search = ref('')
 const stockFilter = ref<'available' | 'all' | 'unavailable'>('available')
 const colorFilter = ref<ColorFilter>('all')
-const dominantPaletteColor = ref<PaletteColor>('green')
-const secondaryPaletteColor = ref<PaletteColor>('neutral')
-const dominance = ref(60)
-const applyColourDirection = ref(false)
-const diversity = ref(25)
-const applyDiversity = ref(false)
+const dominantPaletteColor = ref<PaletteColor>(saved.dominant)
+const secondaryPaletteColor = ref<PaletteColor>(saved.secondary)
+const dominance = ref(saved.dominance)
+const applyColourDirection = ref(saved.mode === 'colour')
+const designs = ref(saved.designs)
+const applyDiversity = ref(saved.mode === 'diversity')
 const showTileMetadata = ref(false)
 const selectedTileId = ref<string | null>(inventory.find((tile) => tile.good > 0)?.id ?? null)
 const brushTileId = ref<string | null>(null)
@@ -254,18 +238,16 @@ const selectedCell = ref<number | null>(null)
 const dragSource = ref<{ type: 'inventory'; tileId: string } | { type: 'grid'; index: number } | null>(null)
 const rotatingCells = ref(new Set<number>())
 const rotationTimers = new Map<number, number>()
-const isAnalysing = ref(false)
-const analysisProgress = ref({ done: 0, total: 0 })
 const features = shallowRef<Record<string, ImageFeatures>>({})
+const variation = ref<Recipe['variation']>(saved.variation)
 const styleRuns = new Map<Pattern, number>()
+if (typeof saved.variation === 'number') styleRuns.set(saved.style, saved.variation + 1)
 const smartStyle = ref<Pattern>(saved.style)
 const notice = ref<{ key: MessageKey; values?: Record<string, string | number> }>({ key: 'instruction' })
 const noticeText = computed(() => t(notice.value.key, notice.value.values))
 
 function setNotice(key: MessageKey, values?: Record<string, string | number>) { notice.value = { key, values } }
 
-let previousRows = rows.value
-let previousColumns = columns.value
 
 const usedCounts = computed(() => {
   const counts = new Map<string, number>()
@@ -277,9 +259,19 @@ const compositionTiles = computed(() => inventory.flatMap((tile) => {
   const count = usedCounts.value.get(tile.id) ?? 0
   return count ? [{ tile, count }] : []
 }))
-const numberFormatter = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 2 })
-const footprint = computed(() => `${numberFormatter.format(columns.value * 0.2)} × ${numberFormatter.format(rows.value * 0.2)} m`)
-const area = computed(() => numberFormatter.format(rows.value * columns.value * 0.04))
+const numberFormatter = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 })
+// Physical dimensions in millimetres. Grout only runs between tiles.
+const extent = (count: number) => count * 200 + (count - 1) * grout.value
+const boardWidth = computed(() => extent(columns.value))
+const boardHeight = computed(() => extent(rows.value))
+const jointCentre = (index: number) => index * (200 + grout.value) - grout.value / 2
+const boardStyle = computed(() => ({
+  '--columns': columns.value, '--rows': rows.value,
+  '--aspect': boardWidth.value / boardHeight.value,
+  '--grid-max-width': `${78 * boardWidth.value / boardHeight.value}vh`,
+  '--half-joint-x': `${50 * grout.value / boardWidth.value}%`,
+  '--half-joint-y': `${50 * grout.value / boardHeight.value}%`,
+}))
 const colorsReady = computed(() => Object.keys(features.value).length > 0)
 const colorFilters: Array<{ value: ColorFilter; label: MessageKey; swatch: string }> = [
   { value: 'all', label: 'colorAll', swatch: 'conic-gradient(#b44d3b, #d4a84f, #58805e, #427488, #76547c, #b44d3b)' },
@@ -309,11 +301,9 @@ const mix = computed(() => {
   return { dominant, secondary, other: placed.value - dominant - secondary,
     limited: stock(dominantTileIds) < goal || stock(secondaryTileIds) < rows.value * columns.value - goal }
 })
-const diversityTarget = computed(() => Math.min(
-  rows.value * columns.value,
-  inventory.filter((tile) => tile.good > 0).length,
-  Math.max(1, Math.round(rows.value * columns.value * diversity.value / 100)),
-))
+const designLimit = computed(() => maxDesigns(rows.value * columns.value))
+const designLabel = computed(() => applyDiversity.value
+  ? t('diversityValue', { count: Math.min(designs.value, designLimit.value) }) : t('automatic'))
 
 function selectPaletteColor(role: 'dominant' | 'secondary', color: PaletteColor) {
   if (role === 'dominant') {
@@ -369,50 +359,84 @@ function normalize(value: string) { return value.normalize('NFD').replace(/[\u03
 const filteredInventory = computed(() => {
   const query = normalize(search.value.trim())
   return inventory.filter((tile) => {
-    const matchesSearch = !query || normalize(`${tile.name} ${tile.boxes.join(' ')}`).includes(query)
+    const matchesSearch = !query || normalize(`${tile.name} ${tile.stockName} ${tile.boxes.join(' ')}`).includes(query)
     const matchesStock = stockFilter.value === 'all' || (stockFilter.value === 'available' && tile.good > 0) || (stockFilter.value === 'unavailable' && tile.good === 0)
     const matchesColor = colorFilter.value === 'all' || tileColor(tile) === colorFilter.value
     return matchesSearch && matchesStock && matchesColor
   })
 })
 
-let featurePromise: Promise<Record<string, ImageFeatures>> | null = null
-function ensureFeatures() {
-  if (Object.keys(features.value).length > 0) return Promise.resolve(features.value)
-  if (!featurePromise) {
-    featurePromise = analyseInventory(inventory, (done, total) => { analysisProgress.value = { done, total } })
-      .then((result) => { features.value = result; return result })
-      .finally(() => { featurePromise = null })
-  }
-  return featurePromise
-}
-
-function resizeGrid(newRows: number, newColumns: number) {
+function preserveGrid(newRows: number, newColumns: number, previousRows: number, previousColumns: number) {
+  const source = resizeSource ?? { rows: previousRows, columns: previousColumns, cells: cells.value, variation: variation.value }
   const resized = Array.from({ length: newRows * newColumns }, emptyCell)
-  for (let row = 0; row < Math.min(previousRows, newRows); row += 1) {
-    for (let column = 0; column < Math.min(previousColumns, newColumns); column += 1) {
-      resized[row * newColumns + column] = cells.value[row * previousColumns + column] ?? emptyCell()
+  for (let row = 0; row < Math.min(source.rows, newRows); row += 1) {
+    for (let column = 0; column < Math.min(source.columns, newColumns); column += 1) {
+      resized[row * newColumns + column] = source.cells[row * source.columns + column]
     }
   }
   cells.value = resized
-  zoomed.value = false
-  previousRows = newRows
-  previousColumns = newColumns
-  selectedCell.value = null
+  resizeSource = source
+  variation.value = source.variation === 'studio' && (newRows !== 6 || newColumns !== 6) ? 0 : source.variation
 }
 
-watch([rows, columns], ([newRows, newColumns]) => {
-  const safeRows = Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.round(Number(newRows) || MIN_SIZE)))
-  const safeColumns = Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.round(Number(newColumns) || MIN_SIZE)))
-  if (newRows !== safeRows || newColumns !== safeColumns) { rows.value = safeRows; columns.value = safeColumns; return }
-  resizeGrid(safeRows, safeColumns)
+watch([rows, columns], ([height, width], [oldHeight, oldWidth]) => {
+  zoomed.value = false
+  selectedCell.value = null
+  if (keepTiles.value) {
+    preserveGrid(height, width, oldHeight, oldWidth)
+    return
+  }
+  // Resizing uses the same variation, so dragging back restores the pattern.
+  // The hand-laid opening board has no variable-size recipe.
+  generateComposition(false, variation.value === 'studio' ? 0 : variation.value)
 })
-watch([rows, columns, cells, smartStyle, edgePreview], () => {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({
-    rows: rows.value, columns: columns.value, cells: cells.value, style: smartStyle.value,
-    match: edgePreview.value?.count ? edgePreview.value : undefined,
-  }))
-}, { deep: true })
+
+const recipe = computed<Recipe>(() => ({
+  rows: rows.value, columns: columns.value, style: smartStyle.value, variation: variation.value,
+  mode: applyColourDirection.value ? 'colour' : applyDiversity.value ? 'diversity' : 'auto',
+  designs: Math.min(designs.value, designLimit.value), dominant: dominantPaletteColor.value, secondary: secondaryPaletteColor.value,
+  dominance: dominance.value,
+}))
+function activeSettings(value: Recipe): Applied {
+  const { mode, designs, dominant, secondary, dominance } = value
+  if (mode === 'colour') return { mode, dominant, secondary, dominance }
+  return mode === 'diversity' ? { mode, designs } : { mode }
+}
+
+const applied = shallowRef(saved.applied ?? activeSettings(saved))
+const snapshot = computed(() => encodeComposition({
+  ...recipe.value, grout: grout.value, cells: cells.value, match: edgePreview.value,
+  applied: applied.value.mode === 'diversity'
+    ? { mode: 'diversity', designs: Math.min(applied.value.designs, designLimit.value) } : applied.value,
+}))
+
+const copied = ref(false)
+let copyTimer: number
+function syncLink(code: string) {
+  if (currentPath() !== code) history.replaceState(history.state, '', code)
+}
+
+// Opening a shared composition leaves the local draft alone until the first edit.
+syncLink(snapshot.value)
+watch(snapshot, code => {
+  copied.value = false
+  invalidLink.value = false
+  syncLink(code)
+  try { localStorage.setItem(STORAGE_KEY, code) } catch { /* Storage may be disabled. */ }
+}, { flush: 'post' })
+
+async function copyLink() {
+  const url = location.href
+  try {
+    await navigator.clipboard.writeText(url)
+    copied.value = url === location.href
+    window.clearTimeout(copyTimer)
+    copyTimer = window.setTimeout(() => { copied.value = false }, 2500)
+  } catch {
+    window.prompt(t('copyLink'), url)
+  }
+}
+
 watch(applyColourDirection, (enabled) => { if (enabled) applyDiversity.value = false })
 watch(applyDiversity, (enabled) => { if (enabled) applyColourDirection.value = false })
 
@@ -487,7 +511,11 @@ function clearCell(index: number) { cells.value[index] = emptyCell(); if (select
 function rotateCell(index: number) {
   const cell = cells.value[index]
   if (!cell.tileId) return
-  const turn = () => { cells.value[index] = { ...cells.value[index], rotation: cells.value[index].rotation + 90 } }
+  const board = cells.value
+  const turn = () => {
+    if (cells.value !== board || board[index].tileId !== cell.tileId) return
+    board[index] = { ...board[index], rotation: board[index].rotation + 90 }
+  }
   if (!rotatingCells.value.has(index)) {
     rotatingCells.value = new Set(rotatingCells.value).add(index)
     requestAnimationFrame(turn)
@@ -507,35 +535,28 @@ function stepStyle(delta: number) {
 
 watch(smartStyle, () => generateComposition())
 
-async function generateComposition(random = false) {
-  if (isAnalysing.value) return
-  isAnalysing.value = true
-  setNotice('analysingMessage')
-  try {
-    const analysis = await ensureFeatures()
-    const pattern = smartStyle.value
-    const direction = applyColourDirection.value ? colourDirection.value : undefined
-    const variety = applyDiversity.value ? diversity.value : undefined
-    const generate = (run: number) => createSmartArrangement(
-      inventory, analysis, rows.value, columns.value, run, direction, variety, pattern,
-    )
-    const run = random ? Math.floor(Math.random() * 10000) : styleRuns.get(pattern) ?? 0
-    let next = generate(run)
-    if (random) {
-      // Stock or colour limits can make several variations identical.
-      const unchanged = () => next.every((cell, i) => cell.tileId === cells.value[i].tileId
-        && cell.rotation === cells.value[i].rotation % 360)
-      for (let attempt = 1; attempt <= 5 && unchanged(); attempt++) next = generate(run + attempt)
-      if (unchanged()) next.forEach(cell => { cell.rotation = (cell.rotation + 90) % 360 })
-    } else {
-      styleRuns.set(pattern, run + 1)
+function generateComposition(random = false, variationOverride?: number) {
+  const pattern = smartStyle.value
+  let run = variationOverride ?? (random ? Math.floor(Math.random() * 10000) : (styleRuns.get(pattern) ?? 0) % 1000000000)
+  const generate = () => generateV1({ ...recipe.value, variation: run })
+  let next = generate()
+  if (random) {
+    // Stock or colour limits can make several variations identical.
+    const unchanged = () => next.every((cell, i) => cell.tileId === cells.value[i].tileId
+      && cell.rotation === cells.value[i].rotation % 360)
+    for (let attempt = 1; attempt <= 5 && unchanged(); attempt++) {
+      run++
+      next = generate()
     }
-    cells.value = next
-    selectedCell.value = null
-    brushTileId.value = null
-    setNotice(random ? 'randomDone' : 'smartDone')
-  } catch { setNotice('smartFailed') }
-  finally { isAnalysing.value = false }
+    if (unchanged()) next.forEach(cell => { cell.rotation = (cell.rotation + 90) % 360 })
+  }
+  applied.value = activeSettings(recipe.value)
+  styleRuns.set(pattern, run + 1)
+  variation.value = run
+  cells.value = next
+  selectedCell.value = null
+  brushTileId.value = null
+  setNotice(random ? 'randomDone' : 'smartDone')
 }
 
 function toggleEdges() {
@@ -561,12 +582,15 @@ function cellLabel(cell: Cell, index: number) {
 }
 
 onMounted(() => {
-  void ensureFeatures()
+  void analyseInventory(inventory).then(result => { features.value = result })
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') { brushTileId.value = null; selectedCell.value = null; setNotice('selectionCleared') }
     if ((event.key === 'Backspace' || event.key === 'Delete') && selectedCell.value !== null) {
       const target = event.target as HTMLElement | null
-      if (target?.tagName !== 'INPUT') clearCell(selectedCell.value)
+      if (target?.matches('.mosaic-cell')) {
+        event.preventDefault()
+        clearCell(selectedCell.value)
+      }
     }
   })
 })
@@ -576,20 +600,23 @@ onMounted(() => {
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <img class="brand-mark" src="/favicon.svg" alt="Espigola" />
-        <div><p class="eyebrow">{{ t('brandEyebrow') }}</p><h1>{{ t('brandTitle') }}</h1></div>
+        <img class="brand-mark" src="/favicon.svg" alt="" />
+        <div><p class="eyebrow">Espigola</p><h1>{{ t('brandTitle') }}</h1></div>
       </div>
+      <button class="copy-link" :aria-label="t(copied ? 'copied' : 'copyLink')" @click="copyLink">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path v-if="copied" d="m4 12 5 5L20 6"/>
+          <path v-else d="m10 14 4-4M7 12l-2 2a4 4 0 0 0 6 6l4-4a4 4 0 0 0 0-6M17 12l2-2a4 4 0 0 0-6-6l-4 4a4 4 0 0 0 0 6"/>
+        </svg>
+        <span aria-live="polite">{{ t(copied ? 'copied' : 'copyLink') }}</span>
+      </button>
     </header>
 
     <main class="workspace">
-      <aside class="composition-panel">
+      <div class="sidebar">
+        <aside class="composition-panel">
           <div class="composition-title">
-            <p class="section-kicker">{{ t('workspace') }}</p><h2>{{ t('composition') }}</h2>
-            <p class="physical-size">{{ footprint }} {{ t('footprint') }} · {{ area }} m²<br>{{ t('tileSize') }} · {{ placed }}/{{ rows * columns }} {{ t('placed') }}</p>
-          </div>
-          <div class="dimension-controls">
-            <label>{{ t('rows') }} <input v-model.lazy.number="rows" inputmode="numeric" type="number" :min="MIN_SIZE" :max="MAX_SIZE" /></label><span>×</span>
-            <label>{{ t('columns') }} <input v-model.lazy.number="columns" inputmode="numeric" type="number" :min="MIN_SIZE" :max="MAX_SIZE" /></label>
+            <h2>{{ t('composition') }}</h2>
           </div>
           <div class="smart-style">
             <label for="style-picker">{{ t('styleLabel') }}</label>
@@ -600,109 +627,152 @@ onMounted(() => {
             <button type="button" :aria-label="t('nextStyle')" :title="t('nextStyle')" @click="stepStyle(1)">›</button>
           </div>
           <div class="composition-actions">
-            <button class="action-button random" :disabled="isAnalysing" @click="generateComposition(true)">
+            <button class="action-button random" @click="generateComposition(true)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>{{ t('random') }}
             </button>
-            <button class="action-button smart" :disabled="isAnalysing" @click="generateComposition()">
+            <button class="action-button smart" @click="generateComposition()">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.3 4.2L17 9l-3.7 1.8L12 15l-1.3-4.2L7 9l3.7-1.8L12 3Z"/><path d="m19 14 .7 2.3L22 17l-2.3.7L19 20l-.7-2.3L16 17l2.3-.7L19 14ZM5 2l.7 2.3L8 5l-2.3.7L5 8l-.7-2.3L2 5l2.3-.7L5 2Z"/></svg>
-              {{ isAnalysing ? `${t('analysing')} ${analysisProgress.done}/${analysisProgress.total}` : t('smart') }}
+              {{ t('smart') }}
             </button>
             <button class="action-button clear" :disabled="placed === 0" @click="clearMosaic">{{ t('clear') }}</button>
           </div>
-            <div v-if="applyColourDirection" class="mix" aria-live="polite">
-              {{ t('onBoard') }} · {{ paletteLabel(dominantPaletteColor) }} {{ mix.dominant }} · {{ paletteLabel(secondaryPaletteColor) }} {{ mix.secondary }}
-              <span v-if="mix.other"> · {{ t('other') }} {{ mix.other }}</span>
-              <strong v-if="mix.limited">{{ t('limited') }}</strong>
-            </div>
-          <label class="diversity-control"><span>{{ t('diversity') }}</span><input v-model.number="diversity" @input="applyDiversity = !applyColourDirection" type="range" min="10" max="100" step="5" /><output>{{ applyDiversity ? t('diversityValue', { value: diversity, count: diversityTarget }) : t('automatic') }}</output></label>
-          <label class="apply-diversity"><input v-model="applyDiversity" type="checkbox" /><span>{{ t('applyDiversity') }}</span></label>
-          <section class="colour-direction" :aria-label="t('colourDirection')">
-            <div class="colour-direction-heading"><h3>{{ t('colourDirection') }}</h3><output>{{ paletteLabel(dominantPaletteColor) }} {{ dominance }}% · {{ paletteLabel(secondaryPaletteColor) }} {{ 100 - dominance }}%</output></div>
-            <div class="palette-roles">
-              <div class="palette-role">
-                <span>{{ t('dominant') }}</span>
-                <div class="palette-swatches" role="radiogroup" :aria-label="t('chooseDominant')">
-                  <button v-for="option in paletteSwatches" :key="`dominant-${option.value}`" class="palette-swatch" :class="{ selected: dominantPaletteColor === option.value }" type="button" role="radio" :aria-checked="dominantPaletteColor === option.value" :title="t(option.label)" @click="selectPaletteColor('dominant', option.value)"><i :style="{ background: option.swatch }"></i><span class="sr-only">{{ t(option.label) }}</span></button>
-                </div>
-              </div>
-              <div class="palette-role">
-                <span>{{ t('secondary') }}</span>
-                <div class="palette-swatches" role="radiogroup" :aria-label="t('chooseSecondary')">
-                  <button v-for="option in paletteSwatches" :key="`secondary-${option.value}`" class="palette-swatch" :class="{ selected: secondaryPaletteColor === option.value }" type="button" role="radio" :aria-checked="secondaryPaletteColor === option.value" :title="t(option.label)" @click="selectPaletteColor('secondary', option.value)"><i :style="{ background: option.swatch }"></i><span class="sr-only">{{ t(option.label) }}</span></button>
-                </div>
-              </div>
-            </div>
-            <label class="dominance-control"><span>{{ t('dominantShare') }}</span><input v-model.number="dominance" type="range" min="20" max="80" step="5" /></label>
-            <label class="apply-colour-direction"><input v-model="applyColourDirection" type="checkbox" /><span>{{ t('applyColourDirection') }}</span></label>
-          </section>
-          <p class="sr-only" aria-live="polite">{{ noticeText }}</p>
-          <section class="composition-summary" :aria-label="t('compositionTiles')">
-            <h3>{{ t('compositionTiles') }}</h3>
-            <table v-if="compositionTiles.length">
-              <thead><tr><th>{{ t('tileName') }}</th><th>{{ t('quantity') }}</th><th>{{ t('boxes') }}</th></tr></thead>
-              <tbody><tr v-for="entry in compositionTiles" :key="entry.tile.id"><td>{{ entry.tile.name }}</td><td>{{ entry.count }}</td><td>{{ entry.tile.boxes.join(' · ') || t('noBox') }}</td></tr></tbody>
-            </table>
-            <p v-else>{{ t('noCompositionTiles') }}</p>
-          </section>
-      </aside>
-
-      <aside class="inventory-panel" @dragover.prevent @drop="dropToInventory">
-        <section class="inventory-section">
-          <div class="panel-heading"><h2>{{ t('inventory') }}</h2><div class="inventory-heading-actions"><label class="metadata-toggle"><input v-model="showTileMetadata" type="checkbox" /><span>{{ t('showMetadata') }}</span></label><span class="result-count">{{ filteredInventory.length }}</span></div></div>
-          <label class="search-field"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input v-model="search" type="search" :placeholder="t('searchPlaceholder')" /></label>
-          <div class="segmented" :aria-label="t('filterInventory')">
-            <button :class="{ active: stockFilter === 'available' }" @click="stockFilter = 'available'">{{ t('available') }}</button>
-            <button :class="{ active: stockFilter === 'all' }" @click="stockFilter = 'all'">{{ t('all') }}</button>
-            <button :class="{ active: stockFilter === 'unavailable' }" @click="stockFilter = 'unavailable'">{{ t('unavailable') }}</button>
+          <div class="dimension-controls">
+            <label>
+              <span>{{ t('rows') }}</span>
+              <input v-model.number="rows" type="range" :min="MIN_SIZE" :max="MAX_SIZE" />
+              <output>{{ rows }}</output>
+            </label>
+            <label>
+              <span>{{ t('columns') }}</span>
+              <input v-model.number="columns" type="range" :min="MIN_SIZE" :max="MAX_SIZE" />
+              <output>{{ columns }}</output>
+            </label>
+            <label>
+              <span>{{ t('grout') }}</span>
+              <input v-model.number="grout" type="range" min="0" max="2" step="0.5" :aria-valuetext="`${numberFormatter.format(grout)} mm`" />
+              <output>{{ numberFormatter.format(grout) }} mm</output>
+            </label>
           </div>
-          <div class="color-filter" :aria-label="t('filterColor')">
-            <button
-              v-for="option in visibleColorFilters"
-              :key="option.value"
-              :class="{ active: colorFilter === option.value }"
-              :disabled="option.value !== 'all' && !colorsReady"
-              :title="t(option.label)"
-              :aria-label="t(option.label)"
-              @click="colorFilter = option.value"
-            ><i :style="{ background: option.swatch }"></i></button>
-          </div>
-          <div class="inventory-list" :class="{ compact: !showTileMetadata }">
-            <article v-for="tile in filteredInventory" :key="tile.id" class="inventory-card" :class="{ selected: selectedTileId === tile.id, depleted: remaining(tile) === 0, brushing: brushTileId === tile.id }" :draggable="remaining(tile) > 0" tabindex="0" @dragstart="startInventoryDrag($event, tile)" @click="selectInventory(tile)" @dblclick.stop.prevent="quickPlace(tile)" @keydown.enter="selectInventory(tile)">
-              <div class="tile-thumb"><img v-if="tileImage(tile)" :src="tileImage(tile)!" :alt="tile.name" loading="lazy" draggable="false" /><span v-else>{{ tile.name.charAt(0) }}</span><b v-if="brushTileId === tile.id" class="brush-dot" :title="t('selectedToPlace')"></b></div>
-              <div class="card-copy">
-                <div class="card-title"><h3>{{ tile.name }}</h3><span v-if="showTileMetadata">{{ remaining(tile) }}/{{ tile.good }}</span></div>
-                <template v-if="showTileMetadata"><p class="box-line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 7 8-4 8 4-8 4-8-4Z"/><path d="m4 7 8 4v10l-8-4V7Zm16 0-8 4v10l8-4V7Z"/></svg>{{ tile.boxes.join(' · ') || t('noBox') }}</p>
-                <div class="mini-counts"><span class="good">{{ tile.good }} {{ t('goodPlural') }}</span><span class="bad">{{ tile.bad }} {{ t('badPlural') }}</span></div></template>
-              </div>
-            </article>
-            <p v-if="!filteredInventory.length" class="empty-list">{{ t('noResults') }}</p>
-          </div>
-        </section>
-      </aside>
-
-      <section class="detail-panel">
-        <div class="mosaic-stage" :class="{ zoomed }">
-          <div class="mosaic-frame" :style="{ '--columns': columns, '--rows': rows, '--aspect': `${columns} / ${rows}`, '--grid-max-width': `${78 * columns / rows}vh` }">
-            <div class="measure measure-top"><span>{{ columns * 20 }} cm</span></div>
-            <div class="measure measure-side"><span>{{ rows * 20 }} cm</span></div>
-            <div class="mosaic-grid" @dragend="dragSource = null">
-              <button v-for="(cell, index) in cells" :key="index" class="mosaic-cell" :class="{ occupied: cell.tileId, selected: selectedCell === index, suggested: idea?.index === index, rotating: rotatingCells.has(index) }" :draggable="Boolean(cell.tileId)" :aria-label="cellLabel(cell, index)" @click="cellClicked(index)" @dragstart="startCellDrag($event, index)" @dragover.prevent @drop.prevent="dropOnCell(index)">
-                <img v-if="cell.tileId && imageForCell(cell)" :src="imageForCell(cell)!" :alt="tileById.get(cell.tileId)?.name" :style="{ transform: `rotate(${cell.rotation}deg)` }" draggable="false" />
-                <img v-else-if="idea?.index === index && tileImage(idea.tile)" class="preview" alt="" :src="tileImage(idea.tile)!" :style="{ transform: `rotate(${idea.rotation}deg)` }" />
-                <span v-else class="cell-number">{{ index + 1 }}</span>
-                <span v-if="cell.tileId" class="cell-tools" @dblclick.stop.prevent><i :title="t('rotate')" @click.stop="rotateCell(index)">↻</i><i :title="t('remove')" @click.stop="clearCell(index)">×</i></span>
-              </button>
-            </div>
-          </div>
-        </div>
-        <div class="board-tools">
+          <label class="keep-tiles">
+            <input v-model="keepTiles" type="checkbox" />
+            <span>{{ t('keepTiles') }}</span>
+          </label>
           <div class="edge-tools">
-            <button v-if="placed > 1" :disabled="(!colorsReady && !edgePreview?.count) || isAnalysing" @click="toggleEdges">
+            <button :disabled="placed < 2 || (!colorsReady && !edgePreview?.count)" @click="toggleEdges">
               {{ t(edgePreview?.count ? 'undoAlign' : 'align') }}
             </button>
             <span v-if="edgePreview" aria-live="polite">{{ edgePreview.count ? t('matched', { count: edgePreview.count, percent: edgePreview.percent }) : t('noMatch') }}</span>
             <button v-if="Math.max(rows, columns) >= 7" :aria-pressed="zoomed" @click="zoomed = !zoomed">{{ zoomed ? '−' : '+' }} {{ t('zoom') }}</button>
           </div>
+          <div class="variety">
+            <label class="apply-diversity"><input v-model="applyDiversity" type="checkbox" /><span>{{ t('applyDiversity') }}</span></label>
+            <label class="diversity-control">
+              <span>{{ t('diversity') }}</span>
+              <input :value="Math.min(designs, designLimit)" type="range" min="1" :max="designLimit" step="1"
+                :disabled="!applyDiversity || designLimit === 1" aria-describedby="variety-help" :aria-valuetext="designLabel"
+                @input="designs = ($event.target as HTMLInputElement).valueAsNumber" />
+              <output>{{ designLabel }}</output>
+            </label>
+            <p id="variety-help">{{ t('varietyHelp') }}</p>
+            <p v-if="applyDiversity" aria-live="polite">{{ t('actualDesigns') }} · {{ usedCounts.size }}</p>
+          </div>
+          <div class="colour-direction">
+            <label class="apply-colour-direction"><input v-model="applyColourDirection" type="checkbox" /><span>{{ t('applyColourDirection') }}</span></label>
+            <fieldset :disabled="!applyColourDirection">
+              <legend class="sr-only">{{ t('colourDirection') }}</legend>
+              <div class="palette-roles">
+                <div class="palette-role">
+                  <span>{{ t('dominant') }}</span>
+                  <div class="palette-swatches" role="radiogroup" :aria-label="t('chooseDominant')">
+                    <button v-for="option in paletteSwatches" :key="`dominant-${option.value}`" class="palette-swatch" :class="{ selected: dominantPaletteColor === option.value }" type="button" role="radio" :aria-checked="dominantPaletteColor === option.value" :title="t(option.label)" @click="selectPaletteColor('dominant', option.value)"><i :style="{ background: option.swatch }"></i><span class="sr-only">{{ t(option.label) }}</span></button>
+                  </div>
+                </div>
+                <div class="palette-role">
+                  <span>{{ t('secondary') }}</span>
+                  <div class="palette-swatches" role="radiogroup" :aria-label="t('chooseSecondary')">
+                    <button v-for="option in paletteSwatches" :key="`secondary-${option.value}`" class="palette-swatch" :class="{ selected: secondaryPaletteColor === option.value }" type="button" role="radio" :aria-checked="secondaryPaletteColor === option.value" :title="t(option.label)" @click="selectPaletteColor('secondary', option.value)"><i :style="{ background: option.swatch }"></i><span class="sr-only">{{ t(option.label) }}</span></button>
+                  </div>
+                </div>
+              </div>
+              <label class="dominance-control"><span>{{ t('dominantShare') }}</span><input v-model.number="dominance" type="range" min="20" max="80" step="5" /></label>
+              <output>{{ paletteLabel(dominantPaletteColor) }} {{ dominance }}% · {{ paletteLabel(secondaryPaletteColor) }} {{ 100 - dominance }}%</output>
+            </fieldset>
+            <div v-if="applyColourDirection" class="mix" aria-live="polite">
+              {{ t('onBoard') }} · {{ paletteLabel(dominantPaletteColor) }} {{ mix.dominant }} · {{ paletteLabel(secondaryPaletteColor) }} {{ mix.secondary }}
+              <span v-if="mix.other"> · {{ t('other') }} {{ mix.other }}</span>
+              <strong v-if="mix.limited">{{ t('limited') }}</strong>
+            </div>
+          </div>
+          <p class="sr-only" aria-live="polite">{{ noticeText }}</p>
+          <details class="composition-summary">
+            <summary>{{ t('compositionTiles') }}</summary>
+            <table v-if="compositionTiles.length">
+              <thead><tr><th>{{ t('tileName') }}</th><th>{{ t('quantity') }}</th><th>{{ t('boxes') }}</th></tr></thead>
+              <tbody><tr v-for="entry in compositionTiles" :key="entry.tile.id"><td>{{ entry.tile.name }}</td><td>{{ entry.count }}</td><td>{{ entry.tile.boxes.join(' · ') || t('noBox') }}</td></tr></tbody>
+            </table>
+            <p v-else>{{ t('noCompositionTiles') }}</p>
+          </details>
+        </aside>
+
+        <aside class="inventory-panel" @dragover.prevent @drop="dropToInventory">
+          <section class="inventory-section">
+            <div class="panel-heading"><h2>{{ t('inventory') }}</h2><div class="inventory-heading-actions"><label class="metadata-toggle"><input v-model="showTileMetadata" type="checkbox" /><span>{{ t('showMetadata') }}</span></label><span class="result-count">{{ filteredInventory.length }}</span></div></div>
+            <label class="search-field"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input v-model="search" type="search" :placeholder="t('searchPlaceholder')" /></label>
+            <div class="segmented" :aria-label="t('filterInventory')">
+              <button :class="{ active: stockFilter === 'available' }" @click="stockFilter = 'available'">{{ t('available') }}</button>
+              <button :class="{ active: stockFilter === 'all' }" @click="stockFilter = 'all'">{{ t('all') }}</button>
+              <button :class="{ active: stockFilter === 'unavailable' }" @click="stockFilter = 'unavailable'">{{ t('unavailable') }}</button>
+            </div>
+            <div class="color-filter" :aria-label="t('filterColor')">
+              <button
+                v-for="option in visibleColorFilters"
+                :key="option.value"
+                :class="{ active: colorFilter === option.value }"
+                :disabled="option.value !== 'all' && !colorsReady"
+                :title="t(option.label)"
+                :aria-label="t(option.label)"
+                @click="colorFilter = option.value"
+              ><i :style="{ background: option.swatch }"></i></button>
+            </div>
+            <div class="inventory-list" :class="{ compact: !showTileMetadata }">
+              <article v-for="tile in filteredInventory" :key="tile.id" class="inventory-card" :class="{ selected: selectedTileId === tile.id, depleted: remaining(tile) === 0, brushing: brushTileId === tile.id }" :draggable="remaining(tile) > 0" tabindex="0" @dragstart="startInventoryDrag($event, tile)" @click="selectInventory(tile)" @dblclick.stop.prevent="quickPlace(tile)" @keydown.enter="selectInventory(tile)">
+                <div class="tile-thumb"><img v-if="tileImage(tile)" :src="tileImage(tile)!" :alt="tile.name" loading="lazy" draggable="false" /><span v-else>{{ tile.name.charAt(0) }}</span><b v-if="brushTileId === tile.id" class="brush-dot" :title="t('selectedToPlace')"></b></div>
+                <div class="card-copy">
+                  <div class="card-title"><h3>{{ tile.name }}</h3><span v-if="showTileMetadata">{{ remaining(tile) }}/{{ tile.good }}</span></div>
+                  <template v-if="showTileMetadata"><p class="box-line">{{ tile.stockName }} · <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 7 8-4 8 4-8 4-8-4Z"/><path d="m4 7 8 4v10l-8-4V7Zm16 0-8 4v10l8-4V7Z"/></svg>{{ tile.boxes.join(' · ') || t('noBox') }}</p>
+                  <div class="mini-counts"><span class="good">{{ tile.good }} {{ t('goodPlural') }}</span><span class="bad">{{ tile.bad }} {{ t('badPlural') }}</span></div></template>
+                </div>
+              </article>
+              <p v-if="!filteredInventory.length" class="empty-list">{{ t('noResults') }}</p>
+            </div>
+          </section>
+        </aside>
+      </div>
+
+      <section class="detail-panel">
+        <div class="mosaic-stage" :class="{ zoomed }">
+          <div class="mosaic-frame" :style="boardStyle">
+            <div class="measure measure-top"><span>{{ numberFormatter.format(boardWidth / 10) }} cm</span></div>
+            <div class="measure measure-side"><span>{{ numberFormatter.format(boardHeight / 10) }} cm</span></div>
+            <div class="tile-surface">
+              <div class="mosaic-grid" @dragend="dragSource = null">
+                <button v-for="(cell, index) in cells" :key="index" class="mosaic-cell" :class="{ occupied: cell.tileId, selected: selectedCell === index, suggested: idea?.index === index, rotating: rotatingCells.has(index) }" :draggable="Boolean(cell.tileId)" :aria-label="cellLabel(cell, index)" @click="cellClicked(index)" @dragstart="startCellDrag($event, index)" @dragover.prevent @drop.prevent="dropOnCell(index)">
+                  <img v-if="cell.tileId && imageForCell(cell)" :src="imageForCell(cell)!" :alt="tileById.get(cell.tileId)?.name" :style="{ transform: `rotate(${cell.rotation}deg)` }" draggable="false" />
+                  <img v-else-if="idea?.index === index && tileImage(idea.tile)" class="preview" alt="" :src="tileImage(idea.tile)!" :style="{ transform: `rotate(${idea.rotation}deg)` }" />
+                  <span v-else class="cell-number">{{ index + 1 }}</span>
+                  <span v-if="cell.tileId" class="cell-tools" @dblclick.stop.prevent><i :title="t('rotate')" @click.stop="rotateCell(index)">↻</i><i :title="t('remove')" @click.stop="clearCell(index)">×</i></span>
+                </button>
+              </div>
+              <!-- Antialiased joints remain visible even below a single screen pixel. -->
+              <svg v-if="grout" class="grout" aria-hidden="true" :viewBox="`0 0 ${boardWidth} ${boardHeight}`" :stroke-width="grout" preserveAspectRatio="none">
+                <line v-for="i in columns - 1" :key="`x${i}`" :x1="jointCentre(i)" :x2="jointCentre(i)" y1="0" :y2="boardHeight" />
+                <line v-for="i in rows - 1" :key="`y${i}`" :y1="jointCentre(i)" :y2="jointCentre(i)" x1="0" :x2="boardWidth" />
+              </svg>
+            </div>
+          </div>
+        </div>
+        <div class="board-tools">
+          <p v-if="invalidLink" role="alert">{{ t('invalidLink') }}</p>
           <div v-if="brushTileId" class="tool-row">
             <span>{{ t('selected', { name: tileById.get(brushTileId)!.name }) }}</span>
             <button @click="brushTileId = null">{{ t('cancelSelection') }}</button>
@@ -712,7 +782,6 @@ onMounted(() => {
             <button @click="rotateCell(selectedCell)">↻ {{ t('rotate') }}</button>
             <button @click="clearCell(selectedCell)">× {{ t('remove') }}</button>
           </div>
-          <p v-else-if="!idea">{{ t('tap') }}</p>
           <div v-if="idea" class="tool-row tip" aria-live="polite">
             <img v-if="tileImage(idea.tile)" :src="tileImage(idea.tile)!" alt="" :style="{ transform: `rotate(${idea.rotation}deg)` }" />
             <span><strong>{{ t(idea.reason) }}</strong><br>{{ idea.tile.name }} · {{ t('location', { r: Math.floor(idea.index / columns) + 1, c: idea.index % columns + 1 }) }} · {{ idea.rotation }}°</span>

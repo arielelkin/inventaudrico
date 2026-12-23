@@ -11,6 +11,6 @@ await writeFile('src/espigola.css',
   '/* Generated from Espigola DESIGN.md via npm run sync:espigola */\n' +
   theme.replace('@theme {', ':root {').trimEnd() + '\n')
 await mkdir('public/fonts', { recursive: true })
-for (const path of ['favicon.svg', 'fonts/LICENSE', 'fonts/jost-latin-wght-normal.woff2', 'fonts/jost-latin-ext-wght-normal.woff2']) {
+for (const path of ['fonts/LICENSE', 'fonts/jost-latin-wght-normal.woff2', 'fonts/jost-latin-ext-wght-normal.woff2']) {
   await copyFile(resolve(site, 'static', path), resolve('public', path))
 }

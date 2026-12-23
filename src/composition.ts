@@ -271,8 +271,11 @@ function divide(groups: Group[], target: number): Section[] {
   return groups.map(({ role, modules }) => ({ role, points: modules.flat() }))
 }
 
+// V1 is part of the public URL contract. Keep its scoring and schemes stable.
+type StockTile = Pick<Tile, 'id' | 'good'>
+type Score = Pick<ImageFeatures, 'hue' | 'saturation' | 'lightness' | 'edge'>
 export function createSmartArrangement(
-  tiles: Tile[], features: Record<string, ImageFeatures>, rows: number, columns: number,
+  tiles: StockTile[], features: Record<string, Score>, rows: number, columns: number,
   variation = 0, direction?: ColourDirection, diversity?: number,
   pattern: Pattern = patterns[variation % patterns.length],
 ): Cell[] {
@@ -303,7 +306,7 @@ export function createSmartArrangement(
   const primaryCount = Math.min(total(dominant), Math.max(goal, capacity - total(secondary)))
   const secondaryCount = Math.min(total(secondary), capacity - primaryCount)
   const quotas = [primaryCount, secondaryCount, capacity - primaryCount - secondaryCount]
-  const family = (tile: Tile) => dominant.has(tile.id) ? 0 : secondary.has(tile.id) ? 1 : 2
+  const family = (tile: StockTile) => dominant.has(tile.id) ? 0 : secondary.has(tile.id) ? 1 : 2
   let left = capacity
 
   for (const { role, points } of sections) {
@@ -317,7 +320,7 @@ export function createSmartArrangement(
       const remaining = points.length - offset
       const need = custom ? Math.max(0, target - counts.size) : 0
       let best = Infinity
-      let chosen: Tile | undefined
+      let chosen: StockTile | undefined
       let copies = 0
       for (const tile of available) {
         const used = counts.get(tile.id) ?? 0

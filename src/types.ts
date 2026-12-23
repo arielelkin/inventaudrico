@@ -1,6 +1,7 @@
 export interface Tile {
   id: string
   name: string
+  stockName: string
   good: number
   bad: number
   restore: number

@@ -25,6 +25,8 @@ jobs:
         run: |
           npm ci
           npm run build
+          # GitHub Pages serves this entry point for direct composition links.
+          cp dist/index.html dist/404.html
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist
